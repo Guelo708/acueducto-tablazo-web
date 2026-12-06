@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import AdminModal from '../../components/AdminModal/AdminModal.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog.jsx'
+import PagoConsolidadoModal from '../../components/PagoConsolidadoModal/PagoConsolidadoModal.jsx'
 import ReciboModal from '../../components/ReciboModal/ReciboModal.jsx'
 import { listarFacturas } from '../../services/facturaService.js'
+import { listarPredios } from '../../services/predioService.js'
+import { listarUsuarios } from '../../services/usuarioService.js'
 import {
   eliminarPago,
   listarPagos,
   registrarPago,
   saldoFactura,
 } from '../../services/pagoService.js'
+import {
+  abrirWhatsAppCobroConsolidado,
+  agruparCarteraPorSuscriptor,
+  formatPeriodo,
+  moneyFormat,
+} from '../../utils/whatsappCobroUtils.js'
 import '../../components/EntityManager/EntityManager.css'
 
 const methods = [
@@ -21,18 +30,19 @@ const methods = [
   'RECAUDO_CONVENIO',
 ]
 
-const money = (v) =>
-  new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    maximumFractionDigits: 0,
-  }).format(v || 0)
+const money = moneyFormat
 
 function PagosPage() {
   const [items, setItems] = useState([])
+  const [allBills, setAllBills] = useState([])
   const [bills, setBills] = useState([])
+  const [usuariosMap, setUsuariosMap] = useState({})
+  const [prediosMap, setPrediosMap] = useState({})
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(false)
+  const [consolidadoOpen, setConsolidadoOpen] = useState(false)
+  const [ultimoConsolidado, setUltimoConsolidado] = useState(null)
+  const [recibosConsolidadoOpen, setRecibosConsolidadoOpen] = useState(false)
   const [detail, setDetail] = useState(null)
   const [reciboActivo, setReciboActivo] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -49,19 +59,38 @@ function PagosPage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
 
+  function hidratarCatalogos(listaPredios, listaUsuarios) {
+    const uMap = {}
+    if (Array.isArray(listaUsuarios)) {
+      listaUsuarios.forEach((u) => {
+        if (u.cedula) uMap[String(u.cedula)] = u
+      })
+    }
+    setUsuariosMap(uMap)
+
+    const pMap = {}
+    if (Array.isArray(listaPredios)) {
+      listaPredios.forEach((p) => {
+        if (p.codigoPredio) pMap[p.codigoPredio] = p
+      })
+    }
+    setPrediosMap(pMap)
+  }
+
   async function cargarDatos(showLoading = false) {
     try {
       if (showLoading) setLoading(true)
-      const [pagos, facturas] = await Promise.all([
+      const [pagos, facturas, listaPredios, listaUsuarios] = await Promise.all([
         listarPagos(),
         listarFacturas(),
+        listarPredios().catch(() => []),
+        listarUsuarios().catch(() => []),
       ])
+      const fArr = Array.isArray(facturas) ? facturas : []
       setItems(Array.isArray(pagos) ? pagos : [])
-      setBills(
-        Array.isArray(facturas)
-          ? facturas.filter((x) => x.estado !== 'PAGADA')
-          : [],
-      )
+      setAllBills(fArr)
+      setBills(fArr.filter((x) => x.estado !== 'PAGADA'))
+      hidratarCatalogos(listaPredios, listaUsuarios)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -74,17 +103,19 @@ function PagosPage() {
 
     async function initialLoad() {
       try {
-        const [pagos, facturas] = await Promise.all([
-          listarPagos(),
-          listarFacturas(),
-        ])
+        const [pagos, facturas, listaPredios, listaUsuarios] =
+          await Promise.all([
+            listarPagos(),
+            listarFacturas(),
+            listarPredios().catch(() => []),
+            listarUsuarios().catch(() => []),
+          ])
         if (active) {
+          const fArr = Array.isArray(facturas) ? facturas : []
           setItems(Array.isArray(pagos) ? pagos : [])
-          setBills(
-            Array.isArray(facturas)
-              ? facturas.filter((x) => x.estado !== 'PAGADA')
-              : [],
-          )
+          setAllBills(fArr)
+          setBills(fArr.filter((x) => x.estado !== 'PAGADA'))
+          hidratarCatalogos(listaPredios, listaUsuarios)
         }
       } catch (e) {
         if (active) {
@@ -103,6 +134,17 @@ function PagosPage() {
       active = false
     }
   }, [])
+
+  const carteraAgrupada = useMemo(
+    () =>
+      agruparCarteraPorSuscriptor({
+        facturas: allBills,
+        usuariosMap,
+        prediosMap,
+        pagos: items,
+      }),
+    [allBills, usuariosMap, prediosMap, items],
+  )
 
   const shown = useMemo(
     () =>
@@ -124,16 +166,55 @@ function PagosPage() {
         valorPagado: Number(form.valorPagado),
         observacion: form.observacion || null,
       })
+      const suscriptor = usuariosMap[String(saved.cedulaPropietario || '')]
       setItems((c) => [...c, saved])
       setModal(false)
       setFeedback('Pago registrado correctamente. Comprobante QR generado.')
-      setReciboActivo(saved)
+      setReciboActivo({
+        ...saved,
+        celular: suscriptor?.celular || '',
+      })
       await cargarDatos(false)
     } catch (e) {
       setError(e.message)
     } finally {
       setBusy(false)
     }
+  }
+
+  async function handleConsolidadoExitoso({ resultado, grupo }) {
+    setConsolidadoOpen(false)
+    setUltimoConsolidado({ resultado, grupo })
+    setRecibosConsolidadoOpen(true)
+
+    setFeedback(
+      `Consignación de ${money(resultado.valorTotalConsignado)} aplicada a ${resultado.nombrePropietario}: ${resultado.facturasSaldadasCount} factura(s) saldadas` +
+        (resultado.facturasAbonadasParcialCount > 0
+          ? ` y ${resultado.facturasAbonadasParcialCount} abono(s) parcial(es). `
+          : '. ') +
+        `Saldo restante: ${money(resultado.deudaTotalRestante)}.`,
+    )
+
+    await cargarDatos(false)
+  }
+
+  function handleEnviarResumenConsolidadoWhatsApp() {
+    if (!ultimoConsolidado) return
+    const { grupo, resultado } = ultimoConsolidado
+    const urlPortal = `${window.location.origin}/consulta`
+
+    const msg =
+      `Hola *${resultado.nombrePropietario}*, cordial saludo del *Acueducto Vereda El Tablazo*.\n\n` +
+      `Confirmamos el registro de su pago consolidado por valor de *${money(resultado.valorTotalConsignado)}*:\n` +
+      `• Facturas saldadas (más antiguas): *${resultado.facturasSaldadasCount}*\n` +
+      (resultado.facturasAbonadasParcialCount > 0
+        ? `• Facturas con abono parcial: *${resultado.facturasAbonadasParcialCount}*\n`
+        : '') +
+      `• Saldo pendiente actualizado: *${money(resultado.deudaTotalRestante)}*\n\n` +
+      `Puede verificar sus recibos oficiales y estado de cuenta actualizado aquí:\n${urlPortal}\n\n` +
+      `¡Muchas gracias por su pago!`
+
+    abrirWhatsAppCobroConsolidado(grupo, msg, true)
   }
 
   async function showDetail(x) {
@@ -153,6 +234,7 @@ function PagosPage() {
       setItems((c) => c.filter((x) => x.id !== deleting.id))
       setDeleting(null)
       setFeedback('Pago eliminado y estado de factura actualizado.')
+      await cargarDatos(false)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -166,20 +248,77 @@ function PagosPage() {
         <div>
           <span className="entity-hero__eyebrow">Gestión administrativa</span>
           <h1>Pagos</h1>
-          <p>Registra pagos y abonos, y emite recibos con código QR infalsificable.</p>
+          <p>
+            Registra el pago de una factura o paga varias facturas en una sola consignación, emitiendo recibos con código QR.
+          </p>
         </div>
-        <button
-          className="admin-button admin-button--primary"
-          onClick={() => setModal(true)}
-          type="button"
-        >
-          Registrar pago
-        </button>
+        <div className="entity-actions">
+          <button
+            className="admin-button admin-button--primary"
+            onClick={() => setModal(true)}
+            type="button"
+          >
+            Registrar pago
+          </button>
+          <button
+            className="admin-button admin-button--secondary"
+            onClick={() => setConsolidadoOpen(true)}
+            type="button"
+            title="Pagar varias facturas pendientes de un suscriptor en una sola consignación"
+          >
+            Pagar varias facturas en una sola consignación
+          </button>
+        </div>
       </header>
 
       {feedback && (
-        <div className="entity-feedback entity-feedback--success">
-          {feedback}
+        <div
+          className="entity-feedback entity-feedback--success"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+          }}
+        >
+          <span>{feedback}</span>
+          {ultimoConsolidado && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setRecibosConsolidadoOpen(true)}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  border: '1px solid #0033A0',
+                  backgroundColor: '#0033A0',
+                  color: '#ffffff',
+                }}
+              >
+                {`Ver recibos QR (${ultimoConsolidado.resultado.pagosGenerados?.length || 0})`}
+              </button>
+              <button
+                type="button"
+                onClick={handleEnviarResumenConsolidadoWhatsApp}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  border: '1px solid #15803d',
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                }}
+              >
+                Enviar resumen por WhatsApp
+              </button>
+            </div>
+          )}
         </div>
       )}
       {error && (
@@ -216,53 +355,155 @@ function PagosPage() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((x) => (
-                  <tr key={x.id}>
-                    <td>{x.fechaPago}</td>
+                {shown.map((x) => {
+                  const suscriptor = usuariosMap[String(x.cedulaPropietario || '')]
+                  return (
+                    <tr key={x.id}>
+                      <td>{x.fechaPago}</td>
+                      <td>
+                        {x.nombrePropietario}
+                        <br />
+                        <small>{x.cedulaPropietario}</small>
+                      </td>
+                      <td>{x.codigoPredio}</td>
+                      <td>
+                        {x.mesFactura}/{x.anioFactura}
+                      </td>
+                      <td>{money(x.valorPagado)}</td>
+                      <td>{x.metodoPago?.replaceAll('_', ' ')}</td>
+                      <td>
+                        <span
+                          className={`status-badge status-badge--${x.estadoFactura}`}
+                        >
+                          {x.estadoFactura}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="entity-actions">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReciboActivo({
+                                ...x,
+                                celular: suscriptor?.celular || '',
+                              })
+                            }
+                            style={{
+                              backgroundColor: '#0033A0',
+                              color: '#ffffff',
+                              borderColor: '#0033A0',
+                            }}
+                            title="Ver e imprimir recibo oficial con código QR"
+                          >
+                            Recibo QR
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => showDetail(x)}
+                          >
+                            Ver
+                          </button>
+                          <button
+                            className="danger"
+                            type="button"
+                            onClick={() => setDeleting(x)}
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <PagoConsolidadoModal
+        isOpen={consolidadoOpen}
+        carteraAgrupada={carteraAgrupada}
+        onClose={() => setConsolidadoOpen(false)}
+        onSuccess={handleConsolidadoExitoso}
+      />
+
+      {recibosConsolidadoOpen && ultimoConsolidado && (
+        <AdminModal
+          title={`Recibos generados · ${ultimoConsolidado.resultado.nombrePropietario}`}
+          onClose={() => setRecibosConsolidadoOpen(false)}
+          actions={
+            <>
+              <button
+                className="admin-button admin-button--secondary"
+                onClick={() => setRecibosConsolidadoOpen(false)}
+                type="button"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={handleEnviarResumenConsolidadoWhatsApp}
+                style={{
+                  padding: '0.75rem 1.1rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  border: '1px solid #15803d',
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                }}
+              >
+                Enviar resumen por WhatsApp
+              </button>
+            </>
+          }
+        >
+          <div className="entity-table-wrap">
+            <table className="entity-table">
+              <thead>
+                <tr>
+                  <th>Recibo</th>
+                  <th>Predio</th>
+                  <th>Periodo</th>
+                  <th>Abonado</th>
+                  <th>Estado factura</th>
+                  <th>Comprobante</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(ultimoConsolidado.resultado.pagosGenerados || []).map((p) => (
+                  <tr key={p.id}>
                     <td>
-                      {x.nombrePropietario}
-                      <br />
-                      <small>{x.cedulaPropietario}</small>
+                      <strong>#{String(p.id).padStart(5, '0')}</strong>
                     </td>
-                    <td>{x.codigoPredio}</td>
-                    <td>
-                      {x.mesFactura}/{x.anioFactura}
-                    </td>
-                    <td>{money(x.valorPagado)}</td>
-                    <td>{x.metodoPago?.replaceAll('_', ' ')}</td>
+                    <td>{p.codigoPredio}</td>
+                    <td>{formatPeriodo(p.mesFactura, p.anioFactura)}</td>
+                    <td>{money(p.valorPagado)}</td>
                     <td>
                       <span
-                        className={`status-badge status-badge--${x.estadoFactura}`}
+                        className={`status-badge status-badge--${p.estadoFactura}`}
                       >
-                        {x.estadoFactura}
+                        {p.estadoFactura}
                       </span>
                     </td>
                     <td>
                       <div className="entity-actions">
                         <button
                           type="button"
-                          onClick={() => setReciboActivo(x)}
+                          onClick={() =>
+                            setReciboActivo({
+                              ...p,
+                              celular: ultimoConsolidado.grupo?.celularRaw || '',
+                            })
+                          }
                           style={{
                             backgroundColor: '#0033A0',
                             color: '#ffffff',
                             borderColor: '#0033A0',
                           }}
-                          title="Ver e imprimir recibo oficial con código QR"
                         >
                           Recibo QR
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => showDetail(x)}
-                        >
-                          Ver
-                        </button>
-                        <button
-                          className="danger"
-                          type="button"
-                          onClick={() => setDeleting(x)}
-                        >
-                          Eliminar
                         </button>
                       </div>
                     </td>
@@ -271,12 +512,12 @@ function PagosPage() {
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </AdminModal>
+      )}
 
       {modal && (
         <AdminModal
-          title="Registrar pago o abono"
+          title="Registrar pago o abono individual"
           onClose={() => setModal(false)}
           actions={
             <>

@@ -8,6 +8,7 @@ import barlow800Url from '../assets/fonts/Barlow-800.ttf'
 import roboto400Url from '../assets/fonts/Roboto-400.ttf'
 import roboto500Url from '../assets/fonts/Roboto-500.ttf'
 import roboto700Url from '../assets/fonts/Roboto-700.ttf'
+import { planEstadoCuentaPages } from './estadoCuentaPagination.js'
 
 const NIT_ACUEDUCTO = 'NIT 811.022.038-6'
 const NEQUI_OFICIAL = '310 530 1220'
@@ -495,7 +496,7 @@ export async function descargarFacturaPdf(factura, contexto = {}) {
 
   doc.setTextColor(...COLORS.textMuted)
   doc.setFont(fonts.heading, 'bold')
-  doc.setFontSize(8.2)
+  doc.setFontSize(9)
   doc.text(
     `Acueducto Vereda El Tablazo \u00b7 ${NIT_ACUEDUCTO} \u00b7 Junta Administradora Comunitaria`,
     pageWidth / 2,
@@ -508,7 +509,7 @@ export async function descargarFacturaPdf(factura, contexto = {}) {
   doc.save(`Factura_Acueducto_El_Tablazo_${safePeriodo}_N${safeId}.pdf`)
 }
 
-export async function descargarEstadoCuentaPdf(resultado) {
+export async function crearEstadoCuentaPdf(resultado) {
   if (!resultado) return
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' })
   const fonts = await registrarTipografiaInstitucional(doc)
@@ -542,10 +543,10 @@ export async function descargarEstadoCuentaPdf(resultado) {
   const tableX = margin
   const tableColumnWidth = contentWidth / 4
   const columns = [
-    { title: 'PERIODO', width: tableColumnWidth },
-    { title: 'VENCIMIENTO', width: tableColumnWidth },
-    { title: 'ESTADO DE FACTURA', width: tableColumnWidth },
-    { title: 'SALDO', width: tableColumnWidth },
+    { title: 'PERIODO', width: tableColumnWidth, align: 'center' },
+    { title: 'VENCIMIENTO', width: tableColumnWidth, align: 'center' },
+    { title: 'ESTADO DE FACTURA', width: tableColumnWidth, align: 'center' },
+    { title: 'SALDO', width: tableColumnWidth, align: 'right' },
   ]
   const tableRows = facturas.map((factura) => {
     const cells = [
@@ -631,18 +632,21 @@ export async function descargarEstadoCuentaPdf(resultado) {
     doc.text(`Fecha de emisi\u00f3n: ${fechaEmision}`, textStartX, 32)
   }
 
-  function drawTableHeader(y, continued = false) {
+  function drawTableHeader(y) {
     doc.setFillColor(...COLORS.primary)
     doc.roundedRect(tableX, y, contentWidth, 9.5, 1.5, 1.5, 'F')
     doc.rect(tableX, y + 5, contentWidth, 4.5, 'F')
     doc.setTextColor(...COLORS.white)
     doc.setFont(fonts.heading, 'bold')
-    doc.setFontSize(8.7)
+    doc.setFontSize(9)
     let x = tableX
     columns.forEach((column) => {
-      const label = continued && column.title === 'PERIODO' ? 'PERIODO · CONT.' : column.title
-      const textX = column.align === 'right' ? x + column.width - 4 : x + 4
-      doc.text(label, textX, y + 6.3, { align: column.align || 'left' })
+      const textX = column.align === 'right'
+        ? x + column.width - 4
+        : column.align === 'center'
+          ? x + column.width / 2
+          : x + 4
+      doc.text(column.title, textX, y + 6.3, { align: column.align || 'left' })
       x += column.width
     })
   }
@@ -661,9 +665,9 @@ export async function descargarEstadoCuentaPdf(resultado) {
       if (cellIndex === 2) {
         const statusColors = {
           VENCIDA: { bg: COLORS.dangerBg, fg: COLORS.danger, border: COLORS.dangerBorder },
-          PENDIENTE: { bg: [78, 195, 224], fg: COLORS.primary, border: COLORS.secondary },
-          PARCIAL: { bg: [78, 195, 224], fg: COLORS.primary, border: COLORS.secondary },
-          PAGADA: { bg: COLORS.white, fg: COLORS.primary, border: COLORS.secondary },
+          PENDIENTE: { bg: COLORS.warningBg, fg: COLORS.textSecondary, border: COLORS.warningBorder },
+          PARCIAL: { bg: [224, 242, 254], fg: COLORS.primaryDark, border: [125, 211, 252] },
+          PAGADA: { bg: COLORS.successBg, fg: COLORS.success, border: COLORS.successBorder },
         }
         const colors = statusColors[value] || {
           bg: COLORS.white,
@@ -671,7 +675,7 @@ export async function descargarEstadoCuentaPdf(resultado) {
           border: COLORS.secondary,
         }
         doc.setFont(fonts.heading, 'bold')
-        doc.setFontSize(8.2)
+        doc.setFontSize(9)
         const statusLabel = {
           VENCIDA: 'Vencida',
           PENDIENTE: 'Pendiente',
@@ -680,7 +684,7 @@ export async function descargarEstadoCuentaPdf(resultado) {
           column.width - 8,
           Math.max(19, doc.getTextWidth(statusLabel) + 7),
         )
-        const badgeX = x + 4
+        const badgeX = x + (column.width - badgeWidth) / 2
         const badgeY = y + (rowHeight - 6.5) / 2
         doc.setFillColor(...colors.bg)
         doc.setDrawColor(...colors.border)
@@ -694,15 +698,25 @@ export async function descargarEstadoCuentaPdf(resultado) {
         const lines = row.lineSets[cellIndex]
         const lineBlockHeight = lines.length * tableLineHeight
         const textY = y + (rowHeight - lineBlockHeight) / 2 + tableLineHeight * 0.8
-        const textX = column.align === 'right' ? x + column.width - 4 : x + 4
+        const textX = column.align === 'right'
+          ? x + column.width - 4
+          : column.align === 'center'
+            ? x + column.width / 2
+            : x + 4
         doc.text(lines, textX, textY, { align: column.align || 'left' })
       }
       x += column.width
     })
   }
 
+  const paymentBlockHeight = 66
+  const paymentGap = 6
+  const pageNumberSpace = 10
+  const contentBottom = pageHeight - margin - pageNumberSpace
+  const emptyStateHeight = 12
+
   function drawPaymentBlock(y) {
-    const blockHeight = 58
+    const blockHeight = paymentBlockHeight
     drawCardShadow(margin, y, contentWidth, blockHeight)
     doc.setFillColor(...COLORS.surfaceTint)
     doc.setDrawColor(...COLORS.border)
@@ -718,7 +732,7 @@ export async function descargarEstadoCuentaPdf(resultado) {
     const labelX = margin + 25
     doc.setTextColor(...COLORS.primaryDark)
     doc.setFont(fonts.heading, 'bold')
-    doc.setFontSize(8.5)
+    doc.setFontSize(9)
     doc.text('Escanea para pagar', labelX, y + 49, { align: 'center' })
 
     const infoX = margin + 51
@@ -729,51 +743,96 @@ export async function descargarEstadoCuentaPdf(resultado) {
     doc.text('PONTE AL D\u00cdA CON TU SERVICIO', infoX, y + 7.5)
 
     doc.setFont(fonts.heading, 'bold')
-    doc.setFontSize(7.6)
+    doc.setFontSize(9)
     doc.text(
       'TE INVITAMOS A REALIZAR TU PAGO OPORTUNO EN ESTOS CANALES',
       infoX,
-      y + 12,
+      y + 13,
     )
 
     doc.setDrawColor(...COLORS.borderLight)
-    doc.line(infoX, y + 14.5, rightEdge, y + 14.5)
+    doc.line(infoX, y + 16, rightEdge, y + 16)
 
     const midX = infoX + (rightEdge - infoX) / 2
     doc.setTextColor(...COLORS.textMuted)
     doc.setFont(fonts.heading, 'bold')
-    doc.setFontSize(8.2)
-    doc.text('NEQUI', infoX, y + 19)
-    doc.text('BANCOLOMBIA · CUENTA DE AHORROS', midX, y + 19)
+    doc.setFontSize(9)
+    doc.text('NEQUI', infoX, y + 21)
+    doc.text('BANCOLOMBIA · CUENTA DE AHORROS', midX, y + 21)
 
     doc.setTextColor(...COLORS.primary)
     doc.setFont(fonts.headingHeavy, 'bold')
     doc.setFontSize(11)
-    doc.text(NEQUI_OFICIAL, infoX, y + 24)
-    doc.text(CUENTA_BANCOLOMBIA, midX, y + 24)
+    doc.text(NEQUI_OFICIAL, infoX, y + 26)
+    doc.text(CUENTA_BANCOLOMBIA, midX, y + 26)
 
     doc.setTextColor(...COLORS.textSecondary)
     doc.setFont(fonts.body, 'normal')
-    doc.setFontSize(8.5)
+    doc.setFontSize(9)
     const accountNote = doc.splitTextToSize(
       'Cuenta de ahorros habilitada para el recaudo del acueducto.',
       rightEdge - midX,
     )
-    doc.text(accountNote, midX, y + 29)
+    doc.text(accountNote, midX, y + 31)
 
     doc.setTextColor(...COLORS.primaryDark)
     doc.setFont(fonts.heading, 'bold')
-    doc.setFontSize(8.8)
-    doc.text(`WhatsApp para comprobantes: ${NEQUI_OFICIAL}`, infoX, y + 38)
+    doc.setFontSize(9)
+    doc.text(`WhatsApp para comprobantes: ${NEQUI_OFICIAL}`, infoX, y + 42)
 
     doc.setTextColor(...COLORS.textSecondary)
     doc.setFont(fonts.body, 'normal')
-    doc.setFontSize(8.4)
+    doc.setFontSize(9)
     const noteLines = doc.splitTextToSize(
       'Si ya realizaste algún pago, envía el comprobante para verificar y actualizar tu estado de cuenta.',
       rightEdge - infoX,
     )
-    doc.text(noteLines, infoX, y + 44)
+    doc.text(noteLines, infoX, y + 49)
+  }
+
+  const continuationAssociate = String(
+    resultado.titular || resultado.cedula || 'No registrado',
+  )
+  doc.setFont(fonts.body, 'normal')
+  doc.setFontSize(9)
+  const continuationAssociateLines = doc.splitTextToSize(
+    `Asociado: ${continuationAssociate}`,
+    contentWidth,
+  )
+  const continuationTopY = margin
+  const continuationHeaderHeight =
+    20 + Math.max(0, continuationAssociateLines.length - 1) * 4.5
+  const continuationTableHeaderY = continuationTopY + continuationHeaderHeight
+  const continuationRowStartY = continuationTableHeaderY + 9.5
+
+  function drawContinuationHeader(topY = continuationTopY) {
+    doc.setTextColor(...COLORS.primaryDark)
+    doc.setFont(fonts.headingHeavy, 'bold')
+    doc.setFontSize(10)
+    doc.text('Acueducto Vereda El Tablazo', margin, topY + 4.5)
+
+    doc.setTextColor(...COLORS.primary)
+    doc.setFont(fonts.heading, 'bold')
+    doc.setFontSize(9)
+    doc.text('Estado de cuenta — Continuación', margin, topY + 10)
+
+    doc.setTextColor(...COLORS.textSecondary)
+    doc.setFont(fonts.body, 'normal')
+    doc.setFontSize(9)
+    doc.text(continuationAssociateLines, margin, topY + 15)
+  }
+
+  function drawPageNumber(pageNumber, totalPages) {
+    const footerY = pageHeight - 7
+    doc.setDrawColor(...COLORS.borderLight)
+    doc.setLineWidth(0.3)
+    doc.line(margin, footerY - 5, pageWidth - margin, footerY - 5)
+    doc.setTextColor(...COLORS.textMuted)
+    doc.setFont(fonts.body, 'normal')
+    doc.setFontSize(9)
+    doc.text(`Página ${pageNumber} de ${totalPages}`, pageWidth - margin, footerY, {
+      align: 'right',
+    })
   }
 
   drawHeader()
@@ -814,7 +873,7 @@ export async function descargarEstadoCuentaPdf(resultado) {
     const x = fieldXPositions[index % 2]
     doc.setTextColor(...COLORS.textMuted)
     doc.setFont(fonts.heading, 'bold')
-    doc.setFontSize(8.2)
+    doc.setFontSize(9)
     doc.text(infoLabels[index], x, fieldY)
 
     doc.setTextColor(...COLORS.text)
@@ -854,7 +913,7 @@ export async function descargarEstadoCuentaPdf(resultado) {
 
   doc.setTextColor(...COLORS.primaryDark)
   doc.setFont(fonts.heading, 'bold')
-  doc.setFontSize(8.5)
+  doc.setFontSize(9)
   doc.text('PERIODOS PENDIENTES', totalCardSplit + 5, totalCardY + 8)
   doc.setFont(fonts.headingHeavy, 'bold')
   doc.setFontSize(14)
@@ -863,65 +922,98 @@ export async function descargarEstadoCuentaPdf(resultado) {
 
   const tableHeaderY = totalCardY + totalCardHeight + 6
   const tableBodyStartY = tableHeaderY + 9.5
-  const footerHeight = 58
-  const footerGap = 6
-  const footerY = pageHeight - margin - footerHeight
-  const contentBottom = pageHeight - margin
-  const onePageRowsHeight = tableRows.reduce((height, row) => height + row.height, 0)
-  let rowIndex = 0
+  const pages = planEstadoCuentaPages({
+    rowHeights: tableRows.map((row) => row.height),
+    firstPageStartY: tableBodyStartY,
+    continuationPageStartY: continuationRowStartY,
+    contentBottom,
+    paymentHeight: paymentBlockHeight,
+    paymentGap,
+    emptyStateHeight,
+  })
 
-  drawTableHeader(tableHeaderY)
-
-  if (tableBodyStartY + onePageRowsHeight + footerGap <= footerY) {
-    let y = tableBodyStartY
-    tableRows.forEach((row, index) => {
-      drawTableRow(row, y, index)
-      y += row.height
-    })
-    drawPaymentBlock(Math.max(y + footerGap, footerY))
-  } else {
-    let y = tableBodyStartY
-    while (
-      rowIndex < tableRows.length &&
-      y + tableRows[rowIndex].height <= footerY - footerGap
-    ) {
-      drawTableRow(tableRows[rowIndex], y, rowIndex)
-      y += tableRows[rowIndex].height
-      rowIndex += 1
-    }
-
-    while (rowIndex < tableRows.length) {
-      doc.addPage()
-      drawHeader()
-      const continuedTitleY = 47
-      doc.setTextColor(...COLORS.primaryDark)
-      doc.setFont(fonts.headingHeavy, 'bold')
-      doc.setFontSize(12)
-      doc.text('ESTADO DE CUENTA · CONTINUACIÓN', margin, continuedTitleY)
-      const nextTableHeaderY = continuedTitleY + 5
-      drawTableHeader(nextTableHeaderY, true)
-      y = nextTableHeaderY + 9.5
-
-      const rowsRemainingHeight = tableRows
-        .slice(rowIndex)
-        .reduce((height, row) => height + row.height, 0)
-      const reserveFooter = y + rowsRemainingHeight + footerGap <= footerY
-      const bottomLimit = reserveFooter ? footerY - footerGap : contentBottom
-
-      while (
-        rowIndex < tableRows.length &&
-        y + tableRows[rowIndex].height <= bottomLimit
-      ) {
-        drawTableRow(tableRows[rowIndex], y, rowIndex)
-        y += tableRows[rowIndex].height
-        rowIndex += 1
-      }
-
-      if (reserveFooter && rowIndex === tableRows.length) {
-        drawPaymentBlock(Math.max(y + footerGap, footerY))
-      }
-    }
+  const plannedRows = pages
+    .filter((page) => page.type === 'data')
+    .flatMap((page) => page.rows)
+  const plannedUniqueRows = new Set(plannedRows)
+  const plannedDuplicates = plannedRows.length - plannedUniqueRows.size
+  const plannedOmissions = facturas.length - plannedUniqueRows.size
+  if (
+    plannedRows.length !== facturas.length ||
+    plannedDuplicates !== 0 ||
+    plannedOmissions !== 0
+  ) {
+    throw new Error(
+      `Distribución incompleta del estado de cuenta: recibidas ${facturas.length}, omitidas ${plannedOmissions}, duplicadas ${plannedDuplicates}.`,
+    )
   }
 
+  let renderedCount = 0
+  const renderedRowIndexes = new Set()
+  pages.forEach((page, pageIndex) => {
+    if (pageIndex > 0) doc.addPage()
+
+    if (page.type === 'payment') {
+      drawPaymentBlock(margin)
+    } else {
+      if (pageIndex > 0) drawContinuationHeader()
+      const currentTableHeaderY = pageIndex === 0 ? tableHeaderY : continuationTableHeaderY
+      drawTableHeader(currentTableHeaderY)
+      let y = page.startY
+
+      if (page.emptyState) {
+        doc.setFillColor(...COLORS.white)
+        doc.rect(tableX, y, contentWidth, emptyStateHeight, 'F')
+        doc.setDrawColor(...COLORS.borderLight)
+        doc.setLineWidth(0.25)
+        doc.line(tableX, y + emptyStateHeight, pageWidth - margin, y + emptyStateHeight)
+        doc.setTextColor(...COLORS.textSecondary)
+        doc.setFont(fonts.body, 'normal')
+        doc.setFontSize(9)
+        doc.text('No hay obligaciones pendientes.', pageWidth / 2, y + 7.5, {
+          align: 'center',
+        })
+      } else {
+        page.rows.forEach((rowIndex) => {
+          if (renderedRowIndexes.has(rowIndex)) {
+            throw new Error(`La obligación ${rowIndex + 1} se intentó dibujar más de una vez.`)
+          }
+          renderedRowIndexes.add(rowIndex)
+          drawTableRow(tableRows[rowIndex], y, rowIndex)
+          y += tableRows[rowIndex].height
+          renderedCount += 1
+        })
+      }
+
+      if (page.includesPayment) drawPaymentBlock(page.paymentY)
+    }
+
+    drawPageNumber(page.pageNumber, pages.length)
+  })
+
+  const renderedDuplicates = renderedCount - renderedRowIndexes.size
+  const renderedOmissions = facturas.length - renderedRowIndexes.size
+  if (
+    renderedCount !== facturas.length ||
+    renderedDuplicates !== 0 ||
+    renderedOmissions !== 0
+  ) {
+    throw new Error(
+      `Renderizado incompleto del estado de cuenta: recibidas ${facturas.length}, renderizadas ${renderedCount}, omitidas ${renderedOmissions}, duplicadas ${renderedDuplicates}.`,
+    )
+  }
+
+  if (doc.getNumberOfPages() !== pages.length) {
+    throw new Error(
+      `El PDF contiene ${doc.getNumberOfPages()} páginas, pero se planearon ${pages.length}.`,
+    )
+  }
+
+  return doc
+}
+
+export async function descargarEstadoCuentaPdf(resultado) {
+  if (!resultado) return
+  const doc = await crearEstadoCuentaPdf(resultado)
   doc.save(`Estado_Cuenta_Acueducto_El_Tablazo_${resultado.cedula}.pdf`)
 }

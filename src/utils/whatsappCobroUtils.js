@@ -1,6 +1,5 @@
 /**
- * Utilidades avanzadas para la gestión, automatización y despacho
- * de cobros y estados de cuenta por WhatsApp
+ * Utilidades para la gestión de cobros por WhatsApp y distribución FIFO
  * Acueducto Vereda El Tablazo · NIT 811.022.038-6
  */
 
@@ -24,9 +23,6 @@ export function formatPeriodo(mes, anio) {
   return `${String(mes ?? '').padStart(2, '0')}/${anio ?? ''}`
 }
 
-/**
- * Normaliza cualquier número de teléfono celular colombiano a formato E.164 y WhatsApp
- */
 export function normalizarTelefonoColombia(celular) {
   const digitos = String(celular ?? '').replace(/\D/g, '')
   if (!digitos) {
@@ -55,9 +51,6 @@ export function normalizarTelefonoColombia(celular) {
   }
 }
 
-/**
- * Plantillas predefinidas institucionales para cobro por WhatsApp
- */
 export const PLANTILLAS_PREDEFINIDAS = {
   ESTANDAR: {
     id: 'ESTANDAR',
@@ -111,9 +104,6 @@ export const PLANTILLAS_PREDEFINIDAS = {
   },
 }
 
-/**
- * Obtiene la plantilla activa almacenada o la estándar por defecto
- */
 export function obtenerPlantillaActiva() {
   try {
     const guardada = localStorage.getItem(PLANTILLA_STORAGE_KEY)
@@ -121,14 +111,11 @@ export function obtenerPlantillaActiva() {
       return guardada
     }
   } catch {
-    // Si hay error en localStorage se usa la estándar
+    // Sin acceso a localStorage
   }
   return PLANTILLAS_PREDEFINIDAS.ESTANDAR.texto
 }
 
-/**
- * Guarda una plantilla de mensaje personalizada en localStorage
- */
 export function guardarPlantillaActiva(textoPlantilla) {
   try {
     localStorage.setItem(PLANTILLA_STORAGE_KEY, textoPlantilla)
@@ -137,18 +124,12 @@ export function guardarPlantillaActiva(textoPlantilla) {
   }
 }
 
-/**
- * Restablece la plantilla a una de las predefinidas
- */
 export function restablecerPlantilla(tipo = 'ESTANDAR') {
   const seleccionada = PLANTILLAS_PREDEFINIDAS[tipo] || PLANTILLAS_PREDEFINIDAS.ESTANDAR
   guardarPlantillaActiva(seleccionada.texto)
   return seleccionada.texto
 }
 
-/**
- * Renderiza una plantilla sustituyendo variables dinámicas por los datos del suscriptor
- */
 export function renderizarMensajeConPlantilla(plantillaTexto, grupo) {
   if (!plantillaTexto || !grupo) return ''
 
@@ -180,20 +161,17 @@ export function renderizarMensajeConPlantilla(plantillaTexto, grupo) {
     .replace(/{nit}/g, NIT_OFICIAL)
 }
 
-/**
- * Mantiene compatibilidad con la función previa
- */
 export function construirMensajeWhatsAppConsolidado(grupo) {
   const plantilla = obtenerPlantillaActiva()
   return renderizarMensajeConPlantilla(plantilla, grupo)
 }
 
-/**
- * Abre la ventana o pestaña de WhatsApp Web con el mensaje consolidado
- */
-export function abrirWhatsAppCobroConsolidado(grupo, plantillaPersonalizada = null) {
-  const plantilla = plantillaPersonalizada || obtenerPlantillaActiva()
-  const texto = encodeURIComponent(renderizarMensajeConPlantilla(plantilla, grupo))
+export function abrirWhatsAppCobroConsolidado(grupo, plantillaPersonalizada = null, esTextoDirecto = false) {
+  const textoFinal = esTextoDirecto
+    ? String(plantillaPersonalizada || '')
+    : renderizarMensajeConPlantilla(plantillaPersonalizada || obtenerPlantillaActiva(), grupo)
+
+  const texto = encodeURIComponent(textoFinal)
   const destino =
     grupo.tieneCelularValido && grupo.waNumber
       ? `https://wa.me/${grupo.waNumber}?text=${texto}`
@@ -202,10 +180,6 @@ export function abrirWhatsAppCobroConsolidado(grupo, plantillaPersonalizada = nu
   window.open(destino, '_blank', 'noopener,noreferrer')
 }
 
-/**
- * HISTORIAL Y PERSISTENCIA DE CONTACTO WHATSAPP
- * Guarda qué suscriptores fueron contactados, cuándo y por qué canal
- */
 export function obtenerHistorialWhatsApp() {
   try {
     const raw = localStorage.getItem(HISTORIAL_STORAGE_KEY)
@@ -213,7 +187,7 @@ export function obtenerHistorialWhatsApp() {
       return JSON.parse(raw)
     }
   } catch {
-    // Si hay error en parseo
+    // Error de parseo
   }
   return {}
 }
@@ -262,9 +236,6 @@ export function limpiarHistorialWhatsApp() {
   }
 }
 
-/**
- * Agrupa la cartera pendiente por cada suscriptor (cédula)
- */
 export function agruparCarteraPorSuscriptor({
   facturas = [],
   usuariosMap = {},
@@ -312,8 +283,10 @@ export function agruparCarteraPorSuscriptor({
         e164: telInfo.e164,
         tieneCelularValido: telInfo.valido,
         prediosSet: new Set(),
+        codigosPredioSet: new Set(),
         facturasPendientes: [],
         totalAdeudado: 0,
+        totalVencido: 0,
         cantidadVencidas: 0,
       }
     }
@@ -326,6 +299,7 @@ export function agruparCarteraPorSuscriptor({
       (typeof predioInfo.sector === 'string' ? predioInfo.sector : '')
 
     if (f.codigoPredio) {
+      grupo.codigosPredioSet.add(f.codigoPredio)
       grupo.prediosSet.add(
         predioInfo.nombrePredio
           ? `${f.codigoPredio} (${predioInfo.nombrePredio})`
@@ -335,6 +309,7 @@ export function agruparCarteraPorSuscriptor({
 
     if (f.estado === 'VENCIDA') {
       grupo.cantidadVencidas += 1
+      grupo.totalVencido += saldoPendiente
     }
 
     grupo.totalAdeudado += saldoPendiente
@@ -352,7 +327,10 @@ export function agruparCarteraPorSuscriptor({
         if (Number(a.anio) !== Number(b.anio)) {
           return Number(a.anio) - Number(b.anio)
         }
-        return Number(a.mes) - Number(b.mes)
+        if (Number(a.mes) !== Number(b.mes)) {
+          return Number(a.mes) - Number(b.mes)
+        }
+        return Number(a.id || 0) - Number(b.id || 0)
       })
 
       const primera = ordenadas[0]
@@ -361,6 +339,7 @@ export function agruparCarteraPorSuscriptor({
       return {
         ...g,
         predios: Array.from(g.prediosSet),
+        codigosPredio: Array.from(g.codigosPredioSet),
         facturasPendientes: ordenadas,
         cantidadFacturas: ordenadas.length,
         periodoDesde: primera ? formatPeriodo(primera.mes, primera.anio) : '',
@@ -375,9 +354,88 @@ export function agruparCarteraPorSuscriptor({
     })
 }
 
-/**
- * Exporta los contactos a formato .vcf para listas de difusión en teléfonos celulares
- */
+export function simularDistribucionFifo({
+  facturasPendientes = [],
+  montoConsignado = 0,
+  codigoPredioFiltro = '',
+}) {
+  const filtradas = codigoPredioFiltro
+    ? facturasPendientes.filter(
+        (f) =>
+          String(f.codigoPredio || '').toLowerCase() ===
+          codigoPredioFiltro.toLowerCase(),
+      )
+    : facturasPendientes
+
+  const ordenadas = [...filtradas].sort((a, b) => {
+    if (Number(a.anio) !== Number(b.anio)) return Number(a.anio) - Number(b.anio)
+    if (Number(a.mes) !== Number(b.mes)) return Number(a.mes) - Number(b.mes)
+    return Number(a.id || 0) - Number(b.id || 0)
+  })
+
+  const deudaAplicable = ordenadas.reduce(
+    (acc, f) => acc + Number(f.saldoPendiente || 0),
+    0,
+  )
+  const deudaVencidaAplicable = ordenadas
+    .filter((f) => f.estado === 'VENCIDA')
+    .reduce((acc, f) => acc + Number(f.saldoPendiente || 0), 0)
+
+  const montoNum = Math.max(0, Number(montoConsignado) || 0)
+  const excedeDeuda = montoNum > deudaAplicable
+  let remanente = excedeDeuda ? deudaAplicable : montoNum
+
+  let saldadasCount = 0
+  let parcialesCount = 0
+
+  const detalle = ordenadas.map((f) => {
+    const saldoActual = Number(f.saldoPendiente || 0)
+    if (remanente <= 0 || saldoActual <= 0) {
+      return {
+        ...f,
+        montoAplicado: 0,
+        saldoResultante: saldoActual,
+        estadoResultante: f.estado,
+      }
+    }
+
+    const aplicado = Math.min(remanente, saldoActual)
+    const saldoResultante = Math.max(0, saldoActual - aplicado)
+    remanente -= aplicado
+
+    let estadoResultante = f.estado
+    if (saldoResultante === 0) {
+      estadoResultante = 'PAGADA'
+      saldadasCount += 1
+    } else if (aplicado > 0) {
+      estadoResultante = 'PARCIAL'
+      parcialesCount += 1
+    }
+
+    return {
+      ...f,
+      montoAplicado: aplicado,
+      saldoResultante,
+      estadoResultante,
+    }
+  })
+
+  const totalAplicado = excedeDeuda ? deudaAplicable : montoNum
+
+  return {
+    deudaAplicable,
+    deudaVencidaAplicable,
+    totalAplicado,
+    saldoFinalEst: Math.max(0, deudaAplicable - totalAplicado),
+    excedeDeuda,
+    excedente: excedeDeuda ? montoNum - deudaAplicable : 0,
+    saldadasCount,
+    parcialesCount,
+    sinCambiosCount: ordenadas.length - saldadasCount - parcialesCount,
+    detalle,
+  }
+}
+
 export function exportarContactosWhatsAppVcf(usuarios = [], predios = []) {
   const prediosPorCedula = {}
   if (Array.isArray(predios)) {
@@ -446,10 +504,6 @@ export function exportarContactosWhatsAppVcf(usuarios = [], predios = []) {
   return tarjetas.length
 }
 
-/**
- * EXPORTACIÓN MASIVA CSV ESPECIALIZADA PARA HERRAMIENTAS DE AUTOMATIZACIÓN
- * Compatible con WA Web Plus, W-Bulk, WPPConnect, Evolution API o Google Sheets/Excel
- */
 export function exportarCarteraParaEnvioMasivoCsv(grupos = [], plantilla = null) {
   const plantillaActiva = plantilla || obtenerPlantillaActiva()
   const historial = obtenerHistorialWhatsApp()
@@ -508,7 +562,6 @@ export function exportarCarteraParaEnvioMasivoCsv(grupos = [], plantilla = null)
     )
   })
 
-  // BOM UTF-8 (\uFEFF) para compatibilidad con Microsoft Excel en español
   const contenidoCsv = `\uFEFF${lineas.join('\r\n')}`
   const blob = new Blob([contenidoCsv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
@@ -524,15 +577,12 @@ export function exportarCarteraParaEnvioMasivoCsv(grupos = [], plantilla = null)
   return grupos.length
 }
 
-/**
- * CONFIGURACIÓN Y DESPACHO AUTOMATIZADO VÍA API / WEBHOOK
- */
 export function obtenerConfiguracionApiWhatsApp() {
   try {
     const raw = localStorage.getItem(CONFIG_API_STORAGE_KEY)
     if (raw) return JSON.parse(raw)
   } catch {
-    // Si no existe, se entrega el estado por defecto
+    // Estado por defecto
   }
   return {
     apiUrl: '',
@@ -550,9 +600,6 @@ export function guardarConfiguracionApiWhatsApp(config) {
   }
 }
 
-/**
- * Despacha un mensaje a través de un Webhook / API configurado
- */
 export async function enviarMensajeWhatsAppApi({ apiUrl, apiToken, waNumber, mensaje, titular, cedula }) {
   if (!apiUrl) {
     throw new Error('La URL del Webhook o API de WhatsApp no está configurada.')

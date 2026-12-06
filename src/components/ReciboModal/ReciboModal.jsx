@@ -61,12 +61,12 @@ function ReciboModal({ pago, onClose }) {
                 <span className="recibo-sheet__badge">Comprobante Oficial</span>
                 <h2 className="recibo-sheet__title">Acueducto Vereda El Tablazo</h2>
                 <small style={{ color: '#e0f2fe', display: 'block' }}>
-                  NIT 811.022.038-6 {'\u00b7'} Junta Administradora Comunitaria
+                  NIT 811.022.038-6 · Junta Administradora Comunitaria
                 </small>
               </div>
             </div>
             <div className="recibo-sheet__num">
-              <span>Recibo N.{'\u00b0'}</span>
+              <span>Recibo N.°</span>
               <strong>#{String(pago.id).padStart(5, '0')}</strong>
             </div>
           </header>
@@ -83,11 +83,11 @@ function ReciboModal({ pago, onClose }) {
                 <dd>{pago.nombrePropietario}</dd>
               </div>
               <div className="recibo-sheet__field">
-                <dt>{'Documento / C\u00e9dula'}</dt>
+                <dt>Documento / Cédula</dt>
                 <dd>{pago.cedulaPropietario}</dd>
               </div>
               <div className="recibo-sheet__field">
-                <dt>{'C\u00f3digo de Predio'}</dt>
+                <dt>Código de Predio</dt>
                 <dd>{pago.codigoPredio}</dd>
               </div>
               <div className="recibo-sheet__field">
@@ -99,14 +99,14 @@ function ReciboModal({ pago, onClose }) {
                 <dd>{pago.fechaPago}</dd>
               </div>
               <div className="recibo-sheet__field">
-                <dt>{'M\u00e9todo / Estado'}</dt>
+                <dt>Método / Estado</dt>
                 <dd>
-                  {pago.metodoPago?.replaceAll('_', ' ')} {'\u00b7'} {pago.estadoFactura}
+                  {pago.metodoPago?.replaceAll('_', ' ')} · {pago.estadoFactura}
                 </dd>
               </div>
               {pago.observacion && (
                 <div className="recibo-sheet__field" style={{ gridColumn: '1 / -1' }}>
-                  <dt>{'Observaci\u00f3n'}</dt>
+                  <dt>Observación</dt>
                   <dd>{pago.observacion}</dd>
                 </div>
               )}
@@ -124,9 +124,9 @@ function ReciboModal({ pago, onClose }) {
               </div>
               <div className="recibo-sheet__security-info">
                 <strong style={{ color: '#0033A0', display: 'block', marginBottom: '0.2rem' }}>
-                  {'Recibo protegido contra falsificaci\u00f3n'}
+                  Recibo protegido contra falsificación
                 </strong>
-                {'Escanea el c\u00f3digo QR con la c\u00e1mara de tu celular para validar este pago en tiempo real contra los registros oficiales del acueducto.'}
+                Escanea el código QR con la cámara de tu celular para validar este pago en tiempo real contra los registros oficiales del acueducto.
                 <div>
                   <span className="recibo-sheet__hash">HMAC: {firma}</span>
                 </div>
@@ -149,7 +149,7 @@ function ReciboModal({ pago, onClose }) {
             className="recibo-btn"
             style={{ background: '#00AEC7', color: '#00226B' }}
           >
-            {'Probar verificaci\u00f3n'}
+            Probar verificación
           </Link>
           <a
             href={urlWhatsApp}

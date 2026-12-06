@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import AdminModal from '../../components/AdminModal/AdminModal.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog.jsx'
+import PagoConsolidadoModal from '../../components/PagoConsolidadoModal/PagoConsolidadoModal.jsx'
+import ReciboModal from '../../components/ReciboModal/ReciboModal.jsx'
 import { listarPredios } from '../../services/predioService.js'
 import { listarUsuarios } from '../../services/usuarioService.js'
 import {
@@ -20,68 +22,18 @@ import {
   descargarFacturaPdf,
 } from '../../utils/facturaPdfGenerator.js'
 import {
-  BANCOLOMBIA_OFICIAL,
-  NEQUI_OFICIAL,
-  NIT_OFICIAL,
   PLANTILLAS_PREDEFINIDAS,
   abrirWhatsAppCobroConsolidado,
   agruparCarteraPorSuscriptor,
-  enviarMensajeWhatsAppApi,
   exportarCarteraParaEnvioMasivoCsv,
   exportarContactosWhatsAppVcf,
   formatPeriodo,
-  guardarConfiguracionApiWhatsApp,
   guardarPlantillaActiva,
-  limpiarHistorialWhatsApp,
   moneyFormat,
-  normalizarTelefonoColombia,
-  obtenerConfiguracionApiWhatsApp,
   obtenerHistorialWhatsApp,
-  obtenerPlantillaActiva,
-  registrarEnvioMasivoWhatsApp,
   registrarEnvioWhatsApp,
-  renderizarMensajeConPlantilla,
-  restablecerPlantilla,
 } from '../../utils/whatsappCobroUtils.js'
 import '../../components/EntityManager/EntityManager.css'
-import './FacturasPage.css'
-
-const Icons = {
-  Send: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-      <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-    </svg>
-  ),
-  WhatsApp: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-      <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.41a8.217 8.217 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.03-1.25-.75-.67-1.26-1.5-1.41-1.75-.14-.25-.02-.39.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.35-.77-1.85-.2-.49-.4-.42-.56-.43h-.47c-.17 0-.44.06-.67.31-.23.25-.87.85-.87 2.08 0 1.23.89 2.42 1.02 2.59.13.17 1.76 2.69 4.27 3.77.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.1-.22-.16-.47-.29" />
-    </svg>
-  ),
-  Download: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="7 10 12 15 17 10" />
-      <line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
-  ),
-  Check: () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  ),
-  Settings: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  ),
-  Template: () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-    </svg>
-  ),
-}
 
 const paymentMethods = [
   'EFECTIVO',
@@ -104,48 +56,19 @@ function FacturasPage() {
   const [usuariosMap, setUsuariosMap] = useState({})
   const [prediosMap, setPrediosMap] = useState({})
 
-  // Filtros
   const [filter, setFilter] = useState('')
+
   const [carteraSearch, setCarteraSearch] = useState('')
   const [carteraFilter, setCarteraFilter] = useState('TODOS')
+  const [plantillaKey, setPlantillaKey] = useState('ESTANDAR')
+  const [historialWa, setHistorialWa] = useState(() => obtenerHistorialWhatsApp())
   const [selectedSuscriptor, setSelectedSuscriptor] = useState(null)
 
-  // Selección masiva para despacho
-  const [selectedCedulas, setSelectedCedulas] = useState(new Set())
+  const [consolidadoTarget, setConsolidadoTarget] = useState(null)
+  const [ultimoConsolidado, setUltimoConsolidado] = useState(null)
+  const [recibosModalOpen, setRecibosModalOpen] = useState(false)
+  const [reciboActivo, setReciboActivo] = useState(null)
 
-  // Historial de contacto persistente
-  const [historialEnvios, setHistorialEnvios] = useState(() =>
-    obtenerHistorialWhatsApp(),
-  )
-  const [showConfirmResetHistory, setShowConfirmResetHistory] = useState(false)
-
-  // Modal de Envío Masivo
-  const [massModalOpen, setMassModalOpen] = useState(false)
-  const [massMode, setMassMode] = useState('api')
-  const [massRunning, setMassRunning] = useState(false)
-  const [massProgress, setMassProgress] = useState({
-    total: 0,
-    sent: 0,
-    failed: 0,
-    currentName: '',
-  })
-  const [massLogs, setMassLogs] = useState([])
-  const stopAutoRef = useRef(false)
-
-  // Modal de Plantillas
-  const [templateModalOpen, setTemplateModalOpen] = useState(false)
-  const [plantillaTexto, setPlantillaTexto] = useState(() =>
-    obtenerPlantillaActiva(),
-  )
-  const [selectedPreset, setSelectedPreset] = useState('ESTANDAR')
-
-  // Modal de Configuración Pasarela API
-  const [apiModalOpen, setApiModalOpen] = useState(false)
-  const [apiConfig, setApiConfig] = useState(() =>
-    obtenerConfiguracionApiWhatsApp(),
-  )
-
-  // Modales estándar
   const [modal, setModal] = useState(null)
   const [detail, setDetail] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -205,38 +128,74 @@ function FacturasPage() {
       setUsuarios(uArr)
       setPagos(pgArr)
       hidratarCatalogos(pArr, uArr)
-    } catch (err) {
-      setError(err.message)
+    } catch (e) {
+      setError(e.message)
     } finally {
-      if (showLoading) setLoading(false)
+      setLoading(false)
     }
   }
 
   useEffect(() => {
-    cargarDatos(true)
+    let active = true
+
+    async function initialLoad() {
+      try {
+        const [facturas, listaPredios, listaUsuarios, listaPagos] =
+          await Promise.all([
+            listarFacturas(),
+            listarPredios(),
+            listarUsuarios().catch(() => []),
+            listarPagos().catch(() => []),
+          ])
+        if (active) {
+          const fArr = Array.isArray(facturas) ? facturas : []
+          const pArr = Array.isArray(listaPredios) ? listaPredios : []
+          const uArr = Array.isArray(listaUsuarios) ? listaUsuarios : []
+          const pgArr = Array.isArray(listaPagos) ? listaPagos : []
+
+          setItems(fArr)
+          setPredios(pArr)
+          setUsuarios(uArr)
+          setPagos(pgArr)
+          hidratarCatalogos(pArr, uArr)
+        }
+      } catch (e) {
+        if (active) {
+          setError(e.message)
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    initialLoad()
+
+    return () => {
+      active = false
+    }
   }, [])
 
-  // Cartera agrupada por suscriptor
-  const carteraAgrupada = useMemo(() => {
-    return agruparCarteraPorSuscriptor({
-      facturas: items,
-      usuariosMap,
-      prediosMap,
-      pagos,
-    })
-  }, [items, usuariosMap, prediosMap, pagos])
+  const carteraAgrupada = useMemo(
+    () =>
+      agruparCarteraPorSuscriptor({
+        facturas: items,
+        usuariosMap,
+        prediosMap,
+        pagos,
+      }),
+    [items, usuariosMap, prediosMap, pagos],
+  )
 
-  // Filtrado de cartera
   const carteraFiltrada = useMemo(() => {
     const q = carteraSearch.trim().toLowerCase()
     return carteraAgrupada.filter((g) => {
-      const yaContactado = Boolean(historialEnvios[g.cedula])
-
       if (carteraFilter === 'VENCIDAS' && g.cantidadVencidas === 0) return false
       if (carteraFilter === 'CON_CELULAR' && !g.tieneCelularValido) return false
       if (carteraFilter === 'SIN_CELULAR' && g.tieneCelularValido) return false
-      if (carteraFilter === 'SOLO_PENDIENTES' && yaContactado) return false
-      if (carteraFilter === 'YA_CONTACTADOS' && !yaContactado) return false
+      if (carteraFilter === 'PENDIENTE_CONTACTO' && historialWa[g.cedula]) return false
+      if (carteraFilter === 'CONTACTADOS' && !historialWa[g.cedula]) return false
 
       if (!q) return true
       return (
@@ -246,239 +205,86 @@ function FacturasPage() {
         g.predios.some((p) => p.toLowerCase().includes(q))
       )
     })
-  }, [carteraAgrupada, carteraSearch, carteraFilter, historialEnvios])
+  }, [carteraAgrupada, carteraSearch, carteraFilter, historialWa])
 
-  // Inicializar selección con los suscriptores filtrados que tienen celular válido
-  useEffect(() => {
-    const validos = new Set()
-    carteraFiltrada.forEach((g) => {
-      if (g.tieneCelularValido) {
-        validos.add(g.cedula)
-      }
-    })
-    setSelectedCedulas(validos)
-  }, [carteraFiltrada])
-
-  // KPIs
   const kpisCartera = useMemo(() => {
     const totalAdeudado = carteraAgrupada.reduce(
       (acc, g) => acc + g.totalAdeudado,
       0,
     )
-    const conWhatsApp = carteraAgrupada.filter(
-      (g) => g.tieneCelularValido,
-    ).length
     const contactadosCount = carteraAgrupada.filter(
-      (g) => Boolean(historialEnvios[g.cedula]),
+      (g) => Boolean(historialWa[g.cedula]),
     ).length
-    const porcentajeContactados =
-      conWhatsApp > 0 ? Math.round((contactadosCount / conWhatsApp) * 100) : 0
-
     return {
       suscriptoresConSaldo: carteraAgrupada.length,
       totalAdeudado,
-      conWhatsApp,
       contactadosCount,
-      porcentajeContactados,
     }
-  }, [carteraAgrupada, historialEnvios])
-
-  // Suscriptores actualmente seleccionados para envío masivo
-  const listaParaDespachoMasivo = useMemo(() => {
-    return carteraAgrupada.filter(
-      (g) => g.tieneCelularValido && selectedCedulas.has(g.cedula),
-    )
-  }, [carteraAgrupada, selectedCedulas])
-
-  const totalCarteraSeleccionada = useMemo(() => {
-    return listaParaDespachoMasivo.reduce(
-      (acc, g) => acc + g.totalAdeudado,
-      0,
-    )
-  }, [listaParaDespachoMasivo])
+  }, [carteraAgrupada, historialWa])
 
   const shown = useMemo(
     () => items.filter((x) => !filter || x.estado === filter),
     [items, filter],
   )
 
-  // Acciones de Selección Masiva
-  function handleToggleSelectAll(checked) {
-    if (checked) {
-      const todos = new Set()
-      carteraFiltrada.forEach((g) => {
-        if (g.tieneCelularValido) todos.add(g.cedula)
-      })
-      setSelectedCedulas(todos)
-    } else {
-      setSelectedCedulas(new Set())
+  function handleCambiarPlantilla(nuevaKey) {
+    setPlantillaKey(nuevaKey)
+    const tpl = PLANTILLAS_PREDEFINIDAS[nuevaKey]
+    if (tpl) {
+      guardarPlantillaActiva(tpl.texto)
     }
   }
 
-  function handleToggleRow(cedula) {
-    setSelectedCedulas((prev) => {
-      const next = new Set(prev)
-      if (next.has(cedula)) {
-        next.delete(cedula)
-      } else {
-        next.add(cedula)
-      }
-      return next
-    })
-  }
-
-  function handleSeleccionarSoloPendientes() {
-    const pendientes = new Set()
-    carteraFiltrada.forEach((g) => {
-      if (g.tieneCelularValido && !historialEnvios[g.cedula]) {
-        pendientes.add(g.cedula)
-      }
-    })
-    setSelectedCedulas(pendientes)
-  }
-
-  // ENVÍO MASIVO AUTOMATIZADO
-  async function handleEjecutarDespachoMasivo() {
-    if (listaParaDespachoMasivo.length === 0) {
-      setError('Selecciona al menos un suscriptor con celular válido para despachar.')
-      return
-    }
-
-    if (massMode === 'api') {
-      if (!apiConfig.apiUrl?.trim()) {
-        setError('Debes configurar una URL de API o pasarela de WhatsApp primero.')
-        setApiModalOpen(true)
-        return
-      }
-
-      setMassRunning(true)
-      stopAutoRef.current = false
-      setMassProgress({
-        total: listaParaDespachoMasivo.length,
-        sent: 0,
-        failed: 0,
-        currentName: '',
-      })
-      setMassLogs([])
-
-      const delayMs = (Number(apiConfig.delaySegundos) || 2.5) * 1000
-
-      for (let i = 0; i < listaParaDespachoMasivo.length; i++) {
-        if (stopAutoRef.current) {
-          setMassLogs((prev) => ['Envío masivo pausado por el usuario.', ...prev])
-          break
-        }
-
-        const g = listaParaDespachoMasivo[i]
-        setMassProgress((prev) => ({ ...prev, currentName: g.titular }))
-
-        try {
-          const mensaje = renderizarMensajeConPlantilla(plantillaTexto, g)
-          await enviarMensajeWhatsAppApi({
-            apiUrl: apiConfig.apiUrl,
-            apiToken: apiConfig.apiToken,
-            waNumber: g.waNumber,
-            mensaje,
-            titular: g.titular,
-            cedula: g.cedula,
-          })
-
-          const actualizado = registrarEnvioWhatsApp(g.cedula, {
-            metodo: 'masivo_api',
-            total: g.totalAdeudado,
-            titular: g.titular,
-          })
-          setHistorialEnvios(actualizado)
-
-          setMassProgress((prev) => ({ ...prev, sent: prev.sent + 1 }))
-          setMassLogs((prev) => [
-            `[${new Date().toLocaleTimeString()}] Despachado: ${g.titular} (${g.celularDisplay})`,
-            ...prev.slice(0, 30),
-          ])
-        } catch (err) {
-          setMassProgress((prev) => ({ ...prev, failed: prev.failed + 1 }))
-          setMassLogs((prev) => [
-            `[${new Date().toLocaleTimeString()}] Error con ${g.titular}: ${err.message}`,
-            ...prev.slice(0, 30),
-          ])
-        }
-
-        if (i < listaParaDespachoMasivo.length - 1 && !stopAutoRef.current) {
-          await new Promise((r) => setTimeout(r, delayMs))
-        }
-      }
-
-      setMassRunning(false)
-      setFeedback('Envío masivo por API finalizado.')
-    } else if (massMode === 'auto_web') {
-      // Secuencia automática Web
-      setMassRunning(true)
-      stopAutoRef.current = false
-      setMassProgress({
-        total: listaParaDespachoMasivo.length,
-        sent: 0,
-        failed: 0,
-        currentName: '',
-      })
-      setMassLogs([])
-
-      for (let i = 0; i < listaParaDespachoMasivo.length; i++) {
-        if (stopAutoRef.current) break
-
-        const g = listaParaDespachoMasivo[i]
-        setMassProgress((prev) => ({ ...prev, currentName: g.titular }))
-
-        abrirWhatsAppCobroConsolidado(g, plantillaTexto)
-        const actualizado = registrarEnvioWhatsApp(g.cedula, {
-          metodo: 'masivo_auto_web',
-          total: g.totalAdeudado,
-          titular: g.titular,
-        })
-        setHistorialEnvios(actualizado)
-
-        setMassProgress((prev) => ({ ...prev, sent: prev.sent + 1 }))
-        setMassLogs((prev) => [
-          `[${new Date().toLocaleTimeString()}] Preparado chat WhatsApp: ${g.titular}`,
-          ...prev.slice(0, 30),
-        ])
-
-        if (i < listaParaDespachoMasivo.length - 1 && !stopAutoRef.current) {
-          await new Promise((r) => setTimeout(r, 3000))
-        }
-      }
-
-      setMassRunning(false)
-      setFeedback('Secuencia masiva completada.')
-    } else {
-      // CSV Masivo
-      handleExportarCsvMasivo()
-      registrarEnvioMasivoWhatsApp(listaParaDespachoMasivo, { metodo: 'exportacion_csv' })
-      setHistorialEnvios(obtenerHistorialWhatsApp())
-      setMassModalOpen(false)
-    }
-  }
-
-  function handleDetenerDespachoMasivo() {
-    stopAutoRef.current = true
-    setMassRunning(false)
-  }
-
-  function handleCobroIndividual(grupo) {
-    abrirWhatsAppCobroConsolidado(grupo, plantillaTexto)
-    const actual = registrarEnvioWhatsApp(grupo.cedula, {
+  function handleCobroConsolidadoWhatsApp(grupo) {
+    const tpl = PLANTILLAS_PREDEFINIDAS[plantillaKey]?.texto || null
+    abrirWhatsAppCobroConsolidado(grupo, tpl, false)
+    const actualizado = registrarEnvioWhatsApp(grupo.cedula, {
       metodo: 'whatsapp_web',
       total: grupo.totalAdeudado,
       titular: grupo.titular,
     })
-    setHistorialEnvios(actual)
-    setFeedback(`Enlace a WhatsApp generado para ${grupo.titular}.`)
+    setHistorialWa({ ...actualizado })
   }
 
-  function handleReiniciarHistorial() {
-    limpiarHistorialWhatsApp()
-    setHistorialEnvios({})
-    setShowConfirmResetHistory(false)
-    setFeedback('Historial reiniciado. Todos los suscriptores aparecen como pendientes.')
+  async function handlePagoConsolidadoExitoso({ resultado, grupo }) {
+    setConsolidadoTarget(null)
+    setSelectedSuscriptor(null)
+    setUltimoConsolidado({ resultado, grupo })
+
+    setFeedback(
+      `Consignación de ${money(resultado.valorTotalConsignado)} aplicada a ${resultado.nombrePropietario}: ${resultado.facturasSaldadasCount} factura(s) saldadas` +
+        (resultado.facturasAbonadasParcialCount > 0
+          ? ` y ${resultado.facturasAbonadasParcialCount} abono(s) parcial(es). `
+          : '. ') +
+        `Saldo restante: ${money(resultado.deudaTotalRestante)}.`,
+    )
+
+    await cargarDatos(false)
+  }
+
+  function handleEnviarConfirmacionConsolidadoWhatsApp() {
+    if (!ultimoConsolidado) return
+    const { grupo, resultado } = ultimoConsolidado
+    const urlPortal = `${window.location.origin}/consulta`
+
+    const msg =
+      `Hola *${resultado.nombrePropietario}*, cordial saludo del *Acueducto Vereda El Tablazo*.\n\n` +
+      `Confirmamos el registro de su pago consolidado por valor de *${money(resultado.valorTotalConsignado)}*:\n` +
+      `• Facturas saldadas (más antiguas): *${resultado.facturasSaldadasCount}*\n` +
+      (resultado.facturasAbonadasParcialCount > 0
+        ? `• Facturas con abono parcial: *${resultado.facturasAbonadasParcialCount}*\n`
+        : '') +
+      `• Saldo pendiente actualizado: *${money(resultado.deudaTotalRestante)}*\n\n` +
+      `Puede verificar sus recibos oficiales y estado de cuenta actualizado aquí:\n${urlPortal}\n\n` +
+      `¡Muchas gracias por su pago!`
+
+    abrirWhatsAppCobroConsolidado(grupo, msg, true)
+    const actualizado = registrarEnvioWhatsApp(grupo.cedula, {
+      metodo: 'confirmacion_pago',
+      total: resultado.deudaTotalRestante,
+      titular: resultado.nombrePropietario,
+    })
+    setHistorialWa({ ...actualizado })
   }
 
   async function handleDescargarEstadoConsolidado(grupo) {
@@ -498,58 +304,49 @@ function FacturasPage() {
     setError('')
     const exportados = exportarContactosWhatsAppVcf(usuarios, predios)
     if (exportados === 0) {
-      setError('No se encontraron suscriptores con celular válido.')
+      setError(
+        'No se encontraron suscriptores con número celular válido para exportar.',
+      )
       return
     }
-    setFeedback(`Se descargó el archivo .vcf con ${exportados} contactos listos para tu celular.`)
+    setFeedback(
+      `Se descargó el archivo .vcf con ${exportados} contactos listos para importar al teléfono y crear tu Lista de Difusión en WhatsApp.`,
+    )
   }
 
-  function handleExportarCsvMasivo() {
+  function handleExportarCsv() {
     setError('')
-    const gruposAExportar =
-      listaParaDespachoMasivo.length > 0
-        ? listaParaDespachoMasivo
-        : carteraFiltrada
-    const total = exportarCarteraParaEnvioMasivoCsv(gruposAExportar, plantillaTexto)
-    if (total === 0) {
-      setError('No hay suscriptores con saldo para exportar.')
-      return
-    }
-    setFeedback(`Se descargó el archivo CSV con ${total} suscriptores y mensajes pre-formateados.`)
+    const tpl = PLANTILLAS_PREDEFINIDAS[plantillaKey]?.texto || null
+    const exportados = exportarCarteraParaEnvioMasivoCsv(carteraFiltrada, tpl)
+    setFeedback(
+      `Se exportaron ${exportados} registros de cartera en formato CSV con mensajes personalizados.`,
+    )
   }
 
-  function handleSeleccionarPreset(presetId) {
-    setSelectedPreset(presetId)
-    const texto = restablecerPlantilla(presetId)
-    setPlantillaTexto(texto)
-  }
-
-  function handleGuardarPlantilla() {
-    guardarPlantillaActiva(plantillaTexto)
-    setTemplateModalOpen(false)
-    setFeedback('Plantilla institucional guardada.')
-  }
-
-  function handleInsertarVariable(v) {
-    setPlantillaTexto((prev) => `${prev} {${v}}`)
-  }
-
-  function enviarCobroWhatsAppIndividual(factura) {
+  function enviarCobroWhatsApp(factura) {
     const suscriptor = usuariosMap[factura.cedulaPropietario]
-    const celInfo = normalizarTelefonoColombia(suscriptor?.celular)
+    const celularRaw = suscriptor?.celular
+      ? suscriptor.celular.replace(/\D/g, '')
+      : ''
     const urlPortal = `${window.location.origin}/consulta`
     const periodo = `${String(factura.mes).padStart(2, '0')}/${factura.anio}`
 
     const texto = encodeURIComponent(
-      `Hola *${factura.nombrePropietario}*, cordial saludo de la Junta Administradora del *Acueducto Vereda El Tablazo* (NIT ${NIT_OFICIAL}).\n\n` +
+      `Hola *${factura.nombrePropietario}*, cordial saludo de la Junta del *Acueducto Vereda El Tablazo*.\n\n` +
         `Le recordamos que su factura del periodo *${periodo}* (Predio ${factura.codigoPredio}) por valor de *${money(factura.valorFactura)}* se encuentra en estado *${factura.estado}* (vencimiento: ${factura.fechaVencimiento}).\n\n` +
         `Puede consultar su estado de cuenta y descargar su factura en PDF aquí:\n${urlPortal}\n\n` +
-        `*Canales oficiales de pago:*\n• Nequi: *${NEQUI_OFICIAL}*\n• Bancolombia: *${BANCOLOMBIA_OFICIAL}*\n\n` +
         `¡Muchas gracias por su puntualidad!`,
     )
 
-    if (celInfo.valido && celInfo.waNumber) {
-      window.open(`https://wa.me/${celInfo.waNumber}?text=${texto}`, '_blank', 'noopener,noreferrer')
+    if (celularRaw.length >= 10) {
+      const telefono = celularRaw.startsWith('57')
+        ? celularRaw
+        : `57${celularRaw}`
+      window.open(
+        `https://wa.me/${telefono}?text=${texto}`,
+        '_blank',
+        'noopener,noreferrer',
+      )
     } else {
       window.open(`https://wa.me/?text=${texto}`, '_blank', 'noopener,noreferrer')
     }
@@ -568,7 +365,10 @@ function FacturasPage() {
     try {
       setBusy(true)
       if (modal === 'monthly') {
-        const data = await generarFacturasMensuales(Number(form.mes), Number(form.anio))
+        const data = await generarFacturasMensuales(
+          Number(form.mes),
+          Number(form.anio),
+        )
         setItems((c) => [...c, ...(Array.isArray(data) ? data : [])])
         setFeedback(`${data?.length ?? 0} facturas generadas.`)
       } else {
@@ -578,11 +378,24 @@ function FacturasPage() {
           anio: Number(form.anio),
         })
         setItems((c) => [...c, saved])
-        setFeedback('Factura generada exitosamente.')
+        setFeedback('Factura generada correctamente.')
       }
       setModal(null)
-    } catch (err) {
-      setError(err.message)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateOverdue() {
+    try {
+      setBusy(true)
+      const count = await actualizarFacturasVencidas()
+      setFeedback(`${count} facturas actualizadas.`)
+      await cargarDatos(false)
+    } catch (e) {
+      setError(e.message)
     } finally {
       setBusy(false)
     }
@@ -594,70 +407,51 @@ function FacturasPage() {
       await eliminarFactura(deleting.id)
       setItems((c) => c.filter((x) => x.id !== deleting.id))
       setDeleting(null)
-      setFeedback('Factura eliminada.')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function updateOverdue() {
-    try {
-      setBusy(true)
-      const res = await actualizarFacturasVencidas()
-      setFeedback(res?.mensaje || 'Facturas vencidas actualizadas.')
-      await cargarDatos(false)
-    } catch (err) {
-      setError(err.message)
+    } catch (e) {
+      setError(e.message)
     } finally {
       setBusy(false)
     }
   }
 
   async function openPayModal(factura) {
+    setPaying(factura)
+    setPayBalance(null)
+    setPayForm({
+      valorPagado: factura.saldoPendiente ?? factura.valorFactura ?? '',
+      fechaPago: new Date().toISOString().slice(0, 10),
+      metodoPago: 'EFECTIVO',
+      observacion: '',
+    })
+
     try {
-      setError('')
-      setPaying(factura)
-      setPayBalance(null)
-      setPayForm({
-        valorPagado: '',
-        fechaPago: new Date().toISOString().slice(0, 10),
-        metodoPago: 'EFECTIVO',
-        observacion: '',
-      })
-      const data = await saldoFactura(factura.id)
-      const balance = data?.saldoPendiente ?? factura.valorFactura
+      const balance = await saldoFactura(factura.id)
       setPayBalance(balance)
-      setPayForm((prev) => ({ ...prev, valorPagado: String(balance) }))
-    } catch (err) {
-      setError(`No se pudo consultar saldo de la factura ${factura.codigoPredio}: ${err.message}`)
+      if (typeof balance === 'number' && balance > 0) {
+        setPayForm((prev) => ({ ...prev, valorPagado: balance }))
+      }
+    } catch {
+      setPayBalance(factura.saldoPendiente ?? factura.valorFactura)
     }
   }
 
   async function handlePaySubmit(e) {
     e.preventDefault()
-    if (!paying) return
-
-    const val = Number(payForm.valorPagado)
-    if (!val || val <= 0) {
-      setError('El valor a pagar debe ser mayor a 0.')
-      return
-    }
-
     try {
       setBusy(true)
-      setError('')
       await registrarPago({
-        facturaId: paying.id,
-        valorPagado: val,
+        facturaId: Number(paying.id),
+        valorPagado: Number(payForm.valorPagado),
         fechaPago: payForm.fechaPago,
         metodoPago: payForm.metodoPago,
-        observacion: payForm.observacion || undefined,
+        observacion: payForm.observacion || null,
       })
-
-      setFeedback(`Pago por ${money(val)} registrado exitosamente para el predio ${paying.codigoPredio}.`)
+      const facturaInfo = `${paying.codigoPredio} (${paying.mes}/${paying.anio})`
       setPaying(null)
+      setSelectedSuscriptor(null)
+      setFeedback(
+        `Pago de ${money(payForm.valorPagado)} registrado con éxito para la factura ${facturaInfo}.`,
+      )
       await cargarDatos(false)
     } catch (err) {
       setError(err.message)
@@ -666,24 +460,16 @@ function FacturasPage() {
     }
   }
 
-  const allFilteredSelected =
-    carteraFiltrada.length > 0 &&
-    carteraFiltrada
-      .filter((g) => g.tieneCelularValido)
-      .every((g) => selectedCedulas.has(g.cedula))
-
   return (
-    <section className="entity-page facturas-page">
-      {/* Encabezado Corporativo Institucional */}
+    <section className="entity-page">
       <header className="entity-hero">
         <div>
           <span className="entity-hero__eyebrow">
-            Junta Administradora · Acueducto Vereda El Tablazo
+            Gestión administrativa · Recaudo y Cobranza
           </span>
-          <h1>Facturación y Envío Masivo WhatsApp</h1>
+          <h1>Facturación, Consignaciones y WhatsApp</h1>
           <p>
-            Plataforma centralizada para la emisión de facturación mensual, conciliación de pagos
-            y despacho masivo de estados de cuenta vía WhatsApp.
+            Paga varias facturas en una sola consignación (empezando por la más antigua), cobra por WhatsApp en 1 clic o administra facturas individuales.
           </p>
         </div>
         <div className="entity-actions">
@@ -705,189 +491,176 @@ function FacturasPage() {
       </header>
 
       {feedback && (
-        <div className="entity-feedback entity-feedback--success">
-          {feedback}
+        <div
+          className="entity-feedback entity-feedback--success"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+          }}
+        >
+          <span>{feedback}</span>
+          {ultimoConsolidado && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setRecibosModalOpen(true)}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  border: '1px solid #0033A0',
+                  backgroundColor: '#0033A0',
+                  color: '#ffffff',
+                }}
+              >
+                {`Ver recibos QR (${ultimoConsolidado.resultado.pagosGenerados?.length || 0})`}
+              </button>
+              <button
+                type="button"
+                onClick={handleEnviarConfirmacionConsolidadoWhatsApp}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  border: '1px solid #15803d',
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                }}
+              >
+                Enviar comprobante por WhatsApp
+              </button>
+            </div>
+          )}
         </div>
       )}
       {error && (
         <div className="entity-feedback entity-feedback--error">{error}</div>
       )}
 
-      {/* Selector de Pestañas */}
-      <div className="facturas-tabs">
-        <div className="facturas-tabs__list">
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.75rem',
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
           <button
             type="button"
-            className={`facturas-tab-btn ${
-              activeTab === 'cartera' ? 'facturas-tab-btn--active' : ''
-            }`}
             onClick={() => setActiveTab('cartera')}
+            style={{
+              padding: '0.7rem 1.15rem',
+              borderRadius: 'var(--radius-small)',
+              fontWeight: 800,
+              fontSize: '0.92rem',
+              cursor: 'pointer',
+              border:
+                activeTab === 'cartera'
+                  ? '2px solid #0033A0'
+                  : '1px solid var(--theme-border)',
+              backgroundColor:
+                activeTab === 'cartera' ? '#0033A0' : 'var(--theme-surface)',
+              color:
+                activeTab === 'cartera' ? '#ffffff' : 'var(--theme-text-strong)',
+            }}
           >
-            <span>Cartera y Envío Masivo</span>
-            <span className="facturas-tab-badge">{carteraAgrupada.length}</span>
+            {`Cobro y Consignación por Suscriptor (${carteraAgrupada.length})`}
           </button>
 
           <button
             type="button"
-            className={`facturas-tab-btn ${
-              activeTab === 'historial' ? 'facturas-tab-btn--active' : ''
-            }`}
             onClick={() => setActiveTab('historial')}
+            style={{
+              padding: '0.7rem 1.15rem',
+              borderRadius: 'var(--radius-small)',
+              fontWeight: 800,
+              fontSize: '0.92rem',
+              cursor: 'pointer',
+              border:
+                activeTab === 'historial'
+                  ? '2px solid #0033A0'
+                  : '1px solid var(--theme-border)',
+              backgroundColor:
+                activeTab === 'historial' ? '#0033A0' : 'var(--theme-surface)',
+              color:
+                activeTab === 'historial'
+                  ? '#ffffff'
+                  : 'var(--theme-text-strong)',
+            }}
           >
-            <span>Todas las Facturas Individuales</span>
-            <span className="facturas-tab-badge">{items.length}</span>
+            {`Todas las Facturas (${items.length})`}
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn-inst-action btn-inst-action--primary"
-          onClick={() => setMassModalOpen(true)}
-          disabled={listaParaDespachoMasivo.length === 0}
-        >
-          <Icons.Send />
-          <span>Ejecutar Envío Masivo ({listaParaDespachoMasivo.length})</span>
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+          <button
+            type="button"
+            onClick={handleExportarCsv}
+            style={{
+              padding: '0.7rem 1rem',
+              borderRadius: 'var(--radius-small)',
+              fontWeight: 800,
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              border: '1px solid #0033A0',
+              backgroundColor: 'var(--theme-surface)',
+              color: '#0033A0',
+            }}
+            title="Exportar cartera agrupada a CSV con mensajes y enlaces directos de WhatsApp"
+          >
+            Exportar cartera (.csv)
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportarVcf}
+            style={{
+              padding: '0.7rem 1rem',
+              borderRadius: 'var(--radius-small)',
+              fontWeight: 800,
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              border: '1px solid #15803d',
+              backgroundColor: '#16a34a',
+              color: '#ffffff',
+            }}
+            title="Descarga un archivo .vcf con todos los celulares para importarlos al teléfono y crear una Lista de Difusión en WhatsApp"
+          >
+            Exportar contactos (.vcf)
+          </button>
+        </div>
       </div>
 
       {activeTab === 'cartera' ? (
         <>
-          {/* MÓDULO CORPORATIVO DE ENVÍO MASIVO */}
-          <section className="wa-mass-panel">
-            <div className="wa-mass-panel__header">
-              <div className="wa-mass-panel__title-box">
-                <span className="wa-mass-panel__eyebrow">
-                  Módulo de Envío Masivo de Facturación
-                </span>
-                <h2 className="wa-mass-panel__title">
-                  Despacho Masivo de Cartera por WhatsApp
-                </h2>
-                <p className="wa-mass-panel__subtitle">
-                  Envía el cobro a múltiples suscriptores simultáneamente mediante pasarela API,
-                  secuencia automatizada o exportación directa para software de campañas.
-                </p>
-              </div>
-
-              <div className="wa-mass-actions">
-                <button
-                  type="button"
-                  className="btn-inst-action btn-inst-action--primary"
-                  onClick={() => setMassModalOpen(true)}
-                  disabled={listaParaDespachoMasivo.length === 0}
-                >
-                  <Icons.Send />
-                  <span>Ejecutar Envío Masivo ({listaParaDespachoMasivo.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-inst-action btn-inst-action--blue"
-                  onClick={() => setTemplateModalOpen(true)}
-                >
-                  <Icons.Template />
-                  <span>Plantilla de Mensaje</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-inst-action btn-inst-action--outline"
-                  onClick={handleExportarCsvMasivo}
-                >
-                  <Icons.Download />
-                  <span>Exportar CSV Masivo</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-inst-action btn-inst-action--outline"
-                  onClick={handleExportarVcf}
-                >
-                  <Icons.Download />
-                  <span>Contactos (.vcf)</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-inst-action btn-inst-action--ghost"
-                  onClick={() => setApiModalOpen(true)}
-                  title="Configurar servidor API / Webhook de WhatsApp"
-                >
-                  <Icons.Settings />
-                  <span>Pasarela API</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Barra de Selección Masiva */}
-            <div className="wa-selection-bar">
-              <div>
-                <span>Seleccionados para envío masivo: </span>
-                <strong>{listaParaDespachoMasivo.length} de {carteraFiltrada.length} suscriptores</strong>
-                <span style={{ marginLeft: '8px', color: 'var(--theme-text-strong)' }}>
-                  ({money(totalCarteraSeleccionada)})
-                </span>
-              </div>
-
-              <div className="wa-selection-helpers">
-                <button
-                  type="button"
-                  className="wa-selection-link"
-                  onClick={() => handleToggleSelectAll(true)}
-                >
-                  Seleccionar todos los visibles
-                </button>
-                <span>·</span>
-                <button
-                  type="button"
-                  className="wa-selection-link"
-                  onClick={handleSeleccionarSoloPendientes}
-                >
-                  Solo pendientes de hoy
-                </button>
-                <span>·</span>
-                <button
-                  type="button"
-                  className="wa-selection-link"
-                  onClick={() => handleToggleSelectAll(false)}
-                >
-                  Deseleccionar todos
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Indicadores (KPIs) */}
           <div className="entity-kpis">
-            <article className="entity-kpi" style={{ borderLeftColor: 'var(--color-primary)' }}>
-              <span>Suscriptores con saldo</span>
+            <article className="entity-kpi">
+              <span>Suscriptores con saldo pendiente</span>
               <strong>{kpisCartera.suscriptoresConSaldo}</strong>
             </article>
-
-            <article className="entity-kpi" style={{ borderLeftColor: 'var(--color-secondary)' }}>
+            <article className="entity-kpi">
               <span>Cartera total acumulada</span>
               <strong>{money(kpisCartera.totalAdeudado)}</strong>
             </article>
-
-            <article className="entity-kpi" style={{ borderLeftColor: 'var(--color-accent)' }}>
-              <span>Contactados por WhatsApp hoy</span>
+            <article className="entity-kpi">
+              <span>Contactados por WhatsApp</span>
               <strong>
-                {kpisCartera.contactadosCount} / {kpisCartera.conWhatsApp}
-                <span style={{ fontSize: '0.9rem', fontWeight: 700, marginLeft: '8px', color: 'var(--theme-text-strong)' }}>
-                  ({kpisCartera.porcentajeContactados}%)
-                </span>
+                {kpisCartera.contactadosCount} / {kpisCartera.suscriptoresConSaldo}
               </strong>
-              <div className="wa-progress-bar-track" style={{ marginTop: '0.65rem' }}>
-                <div
-                  className="wa-progress-bar-fill"
-                  style={{ width: `${kpisCartera.porcentajeContactados}%` }}
-                />
-              </div>
             </article>
           </div>
 
-          {/* Filtros de Cartera */}
-          <div className="entity-toolbar">
-            <label className="entity-toolbar__field">
+          <div className="entity-toolbar" style={{ flexWrap: 'wrap' }}>
+            <label className="entity-toolbar__field" style={{ flex: '1 1 260px' }}>
               Buscar suscriptor, cédula, celular o predio
               <input
                 type="search"
@@ -897,49 +670,56 @@ function FacturasPage() {
               />
             </label>
 
-            <label className="entity-toolbar__field" style={{ maxWidth: '280px' }}>
+            <label
+              className="entity-toolbar__field"
+              style={{ maxWidth: '230px' }}
+            >
               Filtro de cartera
               <select
                 value={carteraFilter}
                 onChange={(e) => setCarteraFilter(e.target.value)}
               >
                 <option value="TODOS">Todos con saldo</option>
-                <option value="SOLO_PENDIENTES">Solo pendientes por contactar hoy</option>
-                <option value="YA_CONTACTADOS">Ya contactados por WhatsApp hoy</option>
                 <option value="VENCIDAS">Con facturas vencidas</option>
+                <option value="PENDIENTE_CONTACTO">Sin contactar aún</option>
+                <option value="CONTACTADOS">Ya contactados</option>
                 <option value="CON_CELULAR">Con WhatsApp válido</option>
                 <option value="SIN_CELULAR">Sin celular registrado</option>
               </select>
             </label>
 
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <button
-                className="admin-button admin-button--secondary"
-                onClick={updateOverdue}
-                disabled={busy}
-                type="button"
+            <label
+              className="entity-toolbar__field"
+              style={{ maxWidth: '250px' }}
+            >
+              Plantilla de mensaje WhatsApp
+              <select
+                value={plantillaKey}
+                onChange={(e) => handleCambiarPlantilla(e.target.value)}
               >
-                Actualizar vencidas
-              </button>
+                {Object.values(PLANTILLAS_PREDEFINIDAS).map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-              {kpisCartera.contactadosCount > 0 && (
-                <button
-                  type="button"
-                  className="admin-button"
-                  style={{ color: 'var(--color-primary-dark)', borderColor: 'var(--color-border)' }}
-                  onClick={() => setShowConfirmResetHistory(true)}
-                  title="Reiniciar el registro de quién ha sido contactado"
-                >
-                  Reiniciar marcas de hoy
-                </button>
-              )}
-            </div>
+            <button
+              className="admin-button admin-button--secondary"
+              onClick={updateOverdue}
+              disabled={busy}
+              type="button"
+            >
+              Actualizar vencidas
+            </button>
           </div>
 
-          {/* Tabla de Cartera */}
           <div className="entity-panel">
             {loading ? (
-              <div className="entity-state">Consolidando cartera por suscriptor...</div>
+              <div className="entity-state">
+                Consolidando cartera por suscriptor...
+              </div>
             ) : carteraFiltrada.length === 0 ? (
               <div className="entity-state">
                 No hay suscriptores pendientes para los filtros seleccionados.
@@ -949,118 +729,137 @@ function FacturasPage() {
                 <table className="entity-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '42px', textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          checked={allFilteredSelected}
-                          onChange={(e) => handleToggleSelectAll(e.target.checked)}
-                          aria-label="Seleccionar todos los visibles"
-                        />
-                      </th>
                       <th>Suscriptor</th>
                       <th>Celular</th>
                       <th>Predio(s)</th>
-                      <th>Facturas</th>
+                      <th>Facturas pendientes</th>
                       <th>Saldo consolidado</th>
-                      <th>Estado WhatsApp</th>
-                      <th>Acciones</th>
+                      <th>Acciones rápidas</th>
                     </tr>
                   </thead>
                   <tbody>
                     {carteraFiltrada.map((g) => {
-                      const isSelected = selectedCedulas.has(g.cedula)
-                      const registroEnvio = historialEnvios[g.cedula]
-                      const yaContactado = Boolean(registroEnvio)
-                      const horaEnvio = registroEnvio?.contactadoAt
-                        ? new Date(registroEnvio.contactadoAt).toLocaleTimeString('es-CO', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : ''
-
+                      const registroContacto = historialWa[g.cedula]
                       return (
-                        <tr
-                          key={g.cedula}
-                          className={isSelected ? 'facturas-row--selected' : undefined}
-                        >
-                          <td style={{ textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              disabled={!g.tieneCelularValido}
-                              onChange={() => handleToggleRow(g.cedula)}
-                              aria-label={`Seleccionar a ${g.titular}`}
-                            />
-                          </td>
+                        <tr key={g.cedula}>
                           <td>
                             <strong>{g.titular}</strong>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--theme-text-muted)' }}>
+                            <div
+                              style={{
+                                fontSize: '0.8rem',
+                                color: 'var(--theme-text-muted)',
+                              }}
+                            >
                               CC: {g.cedula}
                             </div>
                           </td>
                           <td>
                             {g.tieneCelularValido ? (
-                              <span style={{ fontWeight: 700 }}>{g.celularDisplay}</span>
+                              <span style={{ fontWeight: 700 }}>
+                                {g.celularDisplay}
+                              </span>
                             ) : (
-                              <span className="badge-contact-pending">Sin celular</span>
+                              <span className="status-badge status-badge--VENCIDA">
+                                Sin celular
+                              </span>
                             )}
                           </td>
                           <td>{g.predios.join(', ') || 'No asociado'}</td>
                           <td>
                             <div>
                               <strong>
-                                {g.cantidadFacturas} {g.cantidadFacturas === 1 ? 'factura' : 'facturas'}
-                              </strong>
-                            </div>
-                            <span style={{ fontSize: '0.82rem', color: 'var(--theme-text-muted)' }}>
-                              ({g.periodoDesde}
-                              {g.cantidadFacturas > 1 ? ` → ${g.periodoHasta}` : ''})
-                            </span>
-                          </td>
-                          <td>
-                            <strong style={{ fontSize: '1.05rem', color: 'var(--theme-text-strong)' }}>
-                              {money(g.totalAdeudado)}
-                            </strong>
-                          </td>
-                          <td>
-                            {yaContactado ? (
-                              <span className="badge-contact-ok">
-                                <Icons.Check />
-                                <span>Contactado {horaEnvio}</span>
+                                {g.cantidadFacturas}{' '}
+                                {g.cantidadFacturas === 1
+                                  ? 'factura'
+                                  : 'facturas'}
+                              </strong>{' '}
+                              <span
+                                style={{
+                                  fontSize: '0.82rem',
+                                  color: 'var(--theme-text-muted)',
+                                }}
+                              >
+                                ({g.periodoDesde}
+                                {g.cantidadFacturas > 1
+                                  ? ` → ${g.periodoHasta}`
+                                  : ''}
+                                )
                               </span>
-                            ) : (
-                              <span className="badge-contact-pending">
-                                <span>Pendiente</span>
+                            </div>
+                            {g.cantidadVencidas > 0 && (
+                              <span
+                                className="status-badge status-badge--VENCIDA"
+                                style={{ marginTop: '0.25rem' }}
+                              >
+                                {g.cantidadVencidas}{' '}
+                                {g.cantidadVencidas === 1
+                                  ? 'vencida'
+                                  : 'vencidas'}
                               </span>
                             )}
                           </td>
                           <td>
-                            <div className="table-action-group">
+                            <strong
+                              style={{
+                                fontSize: '1.02rem',
+                                color: 'var(--theme-text-strong)',
+                              }}
+                            >
+                              {money(g.totalAdeudado)}
+                            </strong>
+                          </td>
+                          <td>
+                            <div className="entity-actions">
                               <button
+                                className="success"
                                 type="button"
-                                className="table-btn table-btn--primary"
-                                onClick={() => handleCobroIndividual(g)}
-                                title="Abrir chat en WhatsApp"
+                                onClick={() => setConsolidadoTarget(g)}
+                                title="Pagar varias facturas pendientes de este suscriptor en una sola consignación"
                               >
-                                <Icons.WhatsApp />
-                                <span>WhatsApp</span>
+                                Consignar
                               </button>
 
                               <button
                                 type="button"
-                                className="table-btn table-btn--outline"
-                                onClick={() => handleDescargarEstadoConsolidado(g)}
-                                title="Descargar estado de cuenta en PDF"
+                                onClick={() =>
+                                  handleCobroConsolidadoWhatsApp(g)
+                                }
+                                style={{
+                                  backgroundColor: registroContacto
+                                    ? '#15803d'
+                                    : '#16a34a',
+                                  color: '#ffffff',
+                                  borderColor: '#15803d',
+                                }}
+                                title={
+                                  registroContacto
+                                    ? `Contactado el ${new Date(registroContacto.contactadoAt).toLocaleDateString('es-CO')}`
+                                    : 'Abrir WhatsApp con el mensaje consolidado y enlace de consulta'
+                                }
                               >
-                                <span>PDF</span>
+                                {registroContacto ? 'WhatsApp ✓' : 'WhatsApp'}
                               </button>
 
                               <button
                                 type="button"
-                                className="table-btn table-btn--ghost"
+                                onClick={() =>
+                                  handleDescargarEstadoConsolidado(g)
+                                }
+                                style={{
+                                  backgroundColor: '#0033A0',
+                                  color: '#ffffff',
+                                  borderColor: '#0033A0',
+                                }}
+                                title="Descargar Estado de Cuenta Consolidado en PDF"
+                              >
+                                Estado PDF
+                              </button>
+
+                              <button
+                                type="button"
                                 onClick={() => setSelectedSuscriptor(g)}
                               >
-                                <span>Detalle</span>
+                                Detalle
                               </button>
                             </div>
                           </td>
@@ -1075,12 +874,14 @@ function FacturasPage() {
         </>
       ) : (
         <>
-          {/* Vista Historial Individual de Facturas */}
           <div className="entity-toolbar">
             <label className="entity-toolbar__field">
-              Filtrar por estado de factura
-              <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-                <option value="">Todos los estados</option>
+              Estado
+              <select
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="">Todos</option>
                 {['PENDIENTE', 'PARCIAL', 'PAGADA', 'VENCIDA'].map((x) => (
                   <option key={x} value={x}>
                     {x}
@@ -1100,7 +901,7 @@ function FacturasPage() {
 
           <div className="entity-panel">
             {loading ? (
-              <div className="entity-state">Consultando facturas...</div>
+              <div className="entity-state">Consultando...</div>
             ) : (
               <div className="entity-table-wrap">
                 <table className="entity-table">
@@ -1126,46 +927,58 @@ function FacturasPage() {
                         <td>{money(x.valorFactura)}</td>
                         <td>{x.fechaVencimiento}</td>
                         <td>
-                          <span className={`status-badge status-badge--${x.estado}`}>
+                          <span
+                            className={`status-badge status-badge--${x.estado}`}
+                          >
                             {x.estado}
                           </span>
                         </td>
                         <td>
-                          <div className="table-action-group">
-                            <button
-                              type="button"
-                              className="table-btn table-btn--ghost"
-                              onClick={() => setDetail(x)}
-                            >
+                          <div className="entity-actions">
+                            <button type="button" onClick={() => setDetail(x)}>
                               Ver
                             </button>
                             <button
                               type="button"
-                              className="table-btn table-btn--outline"
                               onClick={() => handleDescargarPdf(x)}
+                              style={{
+                                backgroundColor: '#0033A0',
+                                color: '#ffffff',
+                                borderColor: '#0033A0',
+                              }}
+                              title="Descargar factura en PDF para imprimir o adjuntar en WhatsApp"
                             >
                               PDF
                             </button>
                             {x.estado !== 'PAGADA' && (
                               <button
                                 type="button"
-                                className="table-btn table-btn--primary"
-                                onClick={() => enviarCobroWhatsAppIndividual(x)}
+                                onClick={() => enviarCobroWhatsApp(x)}
+                                style={{
+                                  backgroundColor: '#16a34a',
+                                  color: '#ffffff',
+                                  borderColor: '#16a34a',
+                                }}
+                                title="Enviar recordatorio de cobro por WhatsApp"
                               >
-                                <Icons.WhatsApp />
-                                <span>WhatsApp</span>
+                                WhatsApp
                               </button>
                             )}
                             <button
-                              className="table-btn table-btn--success"
+                              className="success"
                               type="button"
                               disabled={x.estado === 'PAGADA'}
                               onClick={() => openPayModal(x)}
+                              title={
+                                x.estado === 'PAGADA'
+                                  ? 'Factura completamente pagada'
+                                  : 'Registrar pago individual'
+                              }
                             >
                               Pagar
                             </button>
                             <button
-                              className="table-btn table-btn--danger"
+                              className="danger"
                               type="button"
                               onClick={() => setDeleting(x)}
                             >
@@ -1183,380 +996,107 @@ function FacturasPage() {
         </>
       )}
 
-      {/* =========================================================
-          MODAL: PANEL DE CONTROL DE ENVÍO MASIVO
-          ========================================================= */}
-      {massModalOpen && (
-        <div className="mass-modal-overlay">
-          <div className="mass-modal-card">
-            <header className="mass-modal-header">
-              <div>
-                <span>Panel de Control de Despacho Masivo</span>
-                <h3>Envío Masivo de Facturación por WhatsApp</h3>
-              </div>
-              <button
-                type="button"
-                className="mass-modal-close"
-                onClick={() => !massRunning && setMassModalOpen(false)}
-                disabled={massRunning}
-                aria-label="Cerrar modal"
-              >
-                ✕
-              </button>
-            </header>
+      <PagoConsolidadoModal
+        isOpen={Boolean(consolidadoTarget)}
+        suscriptorPreseleccionado={consolidadoTarget}
+        onClose={() => setConsolidadoTarget(null)}
+        onSuccess={handlePagoConsolidadoExitoso}
+      />
 
-            <div className="mass-modal-body">
-              {/* Tarjetas resumen del lote */}
-              <div className="mass-summary-box">
-                <div>
-                  <span>Destinatarios seleccionados</span>
-                  <strong>{listaParaDespachoMasivo.length} personas</strong>
-                </div>
-                <div>
-                  <span>Cartera total del lote</span>
-                  <strong>{money(totalCarteraSeleccionada)}</strong>
-                </div>
-                <div>
-                  <span>Celulares validados</span>
-                  <strong style={{ color: 'var(--color-secondary)' }}>100%</strong>
-                </div>
-              </div>
-
-              {!massRunning ? (
-                <>
-                  <label style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--color-primary-dark)' }}>
-                    Selecciona el método de despacho masivo:
-                  </label>
-
-                  <div className="mass-channel-selector">
-                    <label
-                      className={`mass-channel-option ${
-                        massMode === 'api' ? 'mass-channel-option--active' : ''
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="massMode"
-                        value="api"
-                        checked={massMode === 'api'}
-                        onChange={() => setMassMode('api')}
-                      />
-                      <div className="mass-channel-content">
-                        <strong>Despacho Automatizado por Pasarela / API (Sin abrir navegador)</strong>
-                        <p>
-                          Envía el lote directamente a través de tu servidor o pasarela (Evolution API,
-                          WhatsApp Cloud API, Baileys o Webhook backend). No requiere interacción manual.
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`mass-channel-option ${
-                        massMode === 'auto_web' ? 'mass-channel-option--active' : ''
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="massMode"
-                        value="auto_web"
-                        checked={massMode === 'auto_web'}
-                        onChange={() => setMassMode('auto_web')}
-                      />
-                      <div className="mass-channel-content">
-                        <strong>Secuencia Automática Web (Temporizador 3 seg.)</strong>
-                        <p>
-                          Prepara y despacha automáticamente a cada suscriptor sin clics manuales repetitivos,
-                          marcando a cada uno en el sistema de forma secuencial.
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`mass-channel-option ${
-                        massMode === 'csv' ? 'mass-channel-option--active' : ''
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="massMode"
-                        value="csv"
-                        checked={massMode === 'csv'}
-                        onChange={() => setMassMode('csv')}
-                      />
-                      <div className="mass-channel-content">
-                        <strong>Exportar Lote Masivo (CSV / Excel para Software de Envíos)</strong>
-                        <p>
-                          Descarga el archivo estructurado con teléfonos en formato internacional y el texto
-                          institucional listo para disparadores masivos externos.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </>
-              ) : (
-                <div className="mass-runner-active-box">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: 'var(--theme-text-strong)', fontSize: '1rem' }}>
-                      Ejecutando envío masivo a {massProgress.total} destinatarios...
-                    </strong>
-                    <span style={{ fontWeight: 700, color: 'var(--theme-text-strong)' }}>
-                      {Math.round(((massProgress.sent + massProgress.failed) / Math.max(1, massProgress.total)) * 100)}%
-                    </span>
-                  </div>
-
-                  <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
-                    Despachando a: <strong>{massProgress.currentName || 'Iniciando...'}</strong>
-                  </p>
-
-                  <div className="wa-progress-bar-track">
-                    <div
-                      className="wa-progress-bar-fill"
-                      style={{
-                        width: `${((massProgress.sent + massProgress.failed) / Math.max(1, massProgress.total)) * 100}%`,
-                      }}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 700 }}>
-                    <span style={{ color: 'var(--theme-text-strong)' }}>
-                      Completados: {massProgress.sent}
-                    </span>
-                    <span style={{ color: 'var(--color-text-muted)' }}>
-                      Pendientes: {Math.max(0, massProgress.total - (massProgress.sent + massProgress.failed))}
-                    </span>
-                  </div>
-
-                  {massLogs.length > 0 && (
-                    <div className="mass-runner-logs">
-                      {massLogs.map((log, i) => (
-                        <div key={i}>{log}</div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <footer className="mass-modal-footer">
-              <button
-                type="button"
-                className="btn-inst-action btn-inst-action--ghost"
-                onClick={() => setMassModalOpen(false)}
-                disabled={massRunning}
-              >
-                Cerrar
-              </button>
-
-              <div style={{ display: 'flex', gap: '0.65rem' }}>
-                {massRunning ? (
-                  <button
-                    type="button"
-                    className="btn-inst-action btn-inst-action--outline"
-                    onClick={handleDetenerDespachoMasivo}
-                  >
-                    Detener Despacho
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-inst-action btn-inst-action--primary"
-                    onClick={handleEjecutarDespachoMasivo}
-                  >
-                    <Icons.Send />
-                    <span>Iniciar Envío Masivo ({listaParaDespachoMasivo.length})</span>
-                  </button>
-                )}
-              </div>
-            </footer>
-          </div>
-        </div>
-      )}
-
-      {/* =========================================================
-          MODAL: PLANTILLA DE MENSAJE INSTITUCIONAL
-          ========================================================= */}
-      {templateModalOpen && (
+      {recibosModalOpen && ultimoConsolidado && (
         <AdminModal
-          title="Plantilla Institucional de Cobro por WhatsApp"
-          onClose={() => setTemplateModalOpen(false)}
+          title={`Recibos generados · ${ultimoConsolidado.resultado.nombrePropietario}`}
+          onClose={() => setRecibosModalOpen(false)}
           actions={
             <>
               <button
                 className="admin-button admin-button--secondary"
-                onClick={() => setTemplateModalOpen(false)}
-                type="button"
-              >
-                Cancelar
-              </button>
-              <button
-                className="admin-button admin-button--primary"
-                onClick={handleGuardarPlantilla}
-                type="button"
-              >
-                Guardar Plantilla
-              </button>
-            </>
-          }
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-            <div>
-              <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.45rem', color: 'var(--color-primary-dark)' }}>
-                Plantillas predefinidas oficiales:
-              </label>
-              <div className="template-presets-grid">
-                {Object.values(PLANTILLAS_PREDEFINIDAS).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`template-preset-chip ${
-                      selectedPreset === p.id ? 'template-preset-chip--active' : ''
-                    }`}
-                    onClick={() => handleSeleccionarPreset(p.id)}
-                  >
-                    {p.nombre}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem', color: 'var(--color-primary-dark)' }}>
-                Variables disponibles (haz clic para insertar en el mensaje):
-              </label>
-              <div className="template-chips-wrap">
-                {[
-                  'nombre',
-                  'saldo',
-                  'detalle_facturas',
-                  'periodo',
-                  'detalle_predios',
-                  'enlace_portal',
-                  'nequi',
-                  'bancolombia',
-                ].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    className="template-chip-item"
-                    onClick={() => handleInsertarVariable(v)}
-                    title={`Inserta {${v}}`}
-                  >
-                    +{`{${v}}`}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem', color: 'var(--color-primary-dark)' }}>
-                Cuerpo del mensaje a despachar:
-              </label>
-              <textarea
-                className="template-textbox"
-                value={plantillaTexto}
-                onChange={(e) => setPlantillaTexto(e.target.value)}
-              />
-            </div>
-          </div>
-        </AdminModal>
-      )}
-
-      {/* =========================================================
-          MODAL: CONFIGURACIÓN PASARELA API WHATSAPP
-          ========================================================= */}
-      {apiModalOpen && (
-        <AdminModal
-          title="Configuración de Pasarela API / Webhook WhatsApp"
-          onClose={() => setApiModalOpen(false)}
-          actions={
-            <>
-              <button
-                className="admin-button admin-button--secondary"
-                onClick={() => setApiModalOpen(false)}
+                onClick={() => setRecibosModalOpen(false)}
                 type="button"
               >
                 Cerrar
               </button>
               <button
-                className="admin-button admin-button--primary"
-                onClick={() => {
-                  guardarConfiguracionApiWhatsApp(apiConfig)
-                  setApiModalOpen(false)
-                  setFeedback('Configuración de pasarela guardada.')
-                }}
                 type="button"
+                onClick={handleEnviarConfirmacionConsolidadoWhatsApp}
+                style={{
+                  padding: '0.75rem 1.1rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  border: '1px solid #15803d',
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                }}
               >
-                Guardar Configuración
+                Enviar resumen por WhatsApp
               </button>
             </>
           }
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
-              Ingresa el endpoint de tu servidor de WhatsApp (Evolution API, WhatsApp Business Cloud API,
-              Baileys o webhook del backend) para habilitar el despacho 100% automático sin abrir pestañas.
-            </p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <label style={{ fontWeight: 700, color: 'var(--color-primary-dark)' }}>
-                URL del Webhook / Endpoint POST:
-              </label>
-              <input
-                type="url"
-                placeholder="https://api.tu-servidor-whatsapp.com/message/sendText"
-                value={apiConfig.apiUrl}
-                onChange={(e) => setApiConfig({ ...apiConfig, apiUrl: e.target.value })}
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-small)',
-                  border: '1.5px solid var(--color-border)',
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <label style={{ fontWeight: 700, color: 'var(--color-primary-dark)' }}>
-                Token de Autorización / API Key (Opcional):
-              </label>
-              <input
-                type="password"
-                placeholder="Bearer token o apikey"
-                value={apiConfig.apiToken}
-                onChange={(e) => setApiConfig({ ...apiConfig, apiToken: e.target.value })}
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-small)',
-                  border: '1.5px solid var(--color-border)',
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <label style={{ fontWeight: 700, color: 'var(--color-primary-dark)' }}>
-                Pausa de seguridad entre mensajes (segundos):
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="20"
-                step="0.5"
-                value={apiConfig.delaySegundos}
-                onChange={(e) =>
-                  setApiConfig({ ...apiConfig, delaySegundos: Number(e.target.value) })
-                }
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-small)',
-                  border: '1.5px solid var(--color-border)',
-                  maxWidth: '160px',
-                }}
-              />
-            </div>
+          <div className="entity-table-wrap">
+            <table className="entity-table">
+              <thead>
+                <tr>
+                  <th>Recibo</th>
+                  <th>Predio</th>
+                  <th>Periodo</th>
+                  <th>Abonado</th>
+                  <th>Estado factura</th>
+                  <th>Comprobante</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(ultimoConsolidado.resultado.pagosGenerados || []).map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>#{String(p.id).padStart(5, '0')}</strong>
+                    </td>
+                    <td>{p.codigoPredio}</td>
+                    <td>{formatPeriodo(p.mesFactura, p.anioFactura)}</td>
+                    <td>{money(p.valorPagado)}</td>
+                    <td>
+                      <span
+                        className={`status-badge status-badge--${p.estadoFactura}`}
+                      >
+                        {p.estadoFactura}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="entity-actions">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReciboActivo({
+                              ...p,
+                              celular: ultimoConsolidado.grupo?.celularRaw || '',
+                            })
+                          }
+                          style={{
+                            backgroundColor: '#0033A0',
+                            color: '#ffffff',
+                            borderColor: '#0033A0',
+                          }}
+                        >
+                          Recibo QR
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </AdminModal>
       )}
 
-      {/* Modal Detalle de Cartera */}
+      {reciboActivo && (
+        <ReciboModal
+          pago={reciboActivo}
+          onClose={() => setReciboActivo(null)}
+        />
+      )}
+
       {selectedSuscriptor && (
         <AdminModal
           title={`Cartera de ${selectedSuscriptor.titular}`}
@@ -1572,18 +1112,48 @@ function FacturasPage() {
               </button>
               <button
                 className="admin-button admin-button--primary"
-                onClick={() => handleDescargarEstadoConsolidado(selectedSuscriptor)}
+                onClick={() =>
+                  handleDescargarEstadoConsolidado(selectedSuscriptor)
+                }
                 type="button"
               >
                 Descargar Estado PDF
               </button>
               <button
                 type="button"
-                className="btn-inst-action btn-inst-action--primary"
-                onClick={() => handleCobroIndividual(selectedSuscriptor)}
+                onClick={() =>
+                  handleCobroConsolidadoWhatsApp(selectedSuscriptor)
+                }
+                style={{
+                  padding: '0.75rem 1.1rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  border: '1px solid #15803d',
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                }}
               >
-                <Icons.WhatsApp />
-                <span>Cobrar por WhatsApp</span>
+                Cobrar por WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedSuscriptor
+                  setSelectedSuscriptor(null)
+                  setConsolidadoTarget(target)
+                }}
+                style={{
+                  padding: '0.75rem 1.1rem',
+                  borderRadius: 'var(--radius-small)',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  border: '1px solid #0033A0',
+                  backgroundColor: '#0033A0',
+                  color: '#ffffff',
+                }}
+              >
+                Pagar varias facturas en una sola consignación
               </button>
             </>
           }
@@ -1591,18 +1161,20 @@ function FacturasPage() {
           <div
             style={{
               marginBottom: '1rem',
-              padding: '1rem',
-              background: 'var(--color-surface-soft)',
+              padding: '0.9rem',
+              background: 'var(--theme-surface-soft)',
               borderRadius: 'var(--radius-small)',
-              border: '1px solid var(--color-border)',
+              border: '1px solid var(--theme-border)',
             }}
           >
-            <p style={{ margin: '0 0 0.35rem' }}>
+            <p style={{ margin: '0 0 0.3rem' }}>
               <strong>Cédula:</strong> {selectedSuscriptor.cedula} ·{' '}
               <strong>Celular:</strong> {selectedSuscriptor.celularDisplay}
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Total adeudado ({selectedSuscriptor.cantidadFacturas} facturas):</strong>{' '}
+              <strong>
+                Total adeudado ({selectedSuscriptor.cantidadFacturas} facturas):
+              </strong>{' '}
               {money(selectedSuscriptor.totalAdeudado)}
             </p>
           </div>
@@ -1632,16 +1204,15 @@ function FacturasPage() {
                     </td>
                     <td>{money(f.saldoPendiente)}</td>
                     <td>
-                      <div className="table-action-group">
+                      <div className="entity-actions">
                         <button
                           type="button"
-                          className="table-btn table-btn--outline"
                           onClick={() => handleDescargarPdf(f)}
                         >
                           PDF
                         </button>
                         <button
-                          className="success table-btn"
+                          className="success"
                           type="button"
                           onClick={() => openPayModal(f)}
                         >
@@ -1657,10 +1228,13 @@ function FacturasPage() {
         </AdminModal>
       )}
 
-      {/* Modal Generar Facturas */}
       {modal && (
         <AdminModal
-          title={modal === 'monthly' ? 'Generar facturas mensuales' : 'Generar factura'}
+          title={
+            modal === 'monthly'
+              ? 'Generar facturas mensuales'
+              : 'Generar factura'
+          }
           onClose={() => setModal(null)}
           actions={
             <>
@@ -1690,7 +1264,9 @@ function FacturasPage() {
                   <select
                     required
                     value={form.predioId}
-                    onChange={(e) => setForm({ ...form, predioId: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, predioId: e.target.value })
+                    }
                   >
                     <option value="">Selecciona</option>
                     {predios.map((p) => (
@@ -1709,7 +1285,9 @@ function FacturasPage() {
                   min="1"
                   max="12"
                   value={form.mes}
-                  onChange={(e) => setForm({ ...form, mes: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, mes: e.target.value })
+                  }
                 />
               </label>
               <label className="admin-form__field">
@@ -1719,7 +1297,9 @@ function FacturasPage() {
                   type="number"
                   min="2020"
                   value={form.anio}
-                  onChange={(e) => setForm({ ...form, anio: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, anio: e.target.value })
+                  }
                 />
               </label>
             </div>
@@ -1727,10 +1307,9 @@ function FacturasPage() {
         </AdminModal>
       )}
 
-      {/* Modal Registrar Pago */}
       {paying && (
         <AdminModal
-          title={`Registrar pago · ${paying.codigoPredio} (${paying.mes}/${paying.anio})`}
+          title={`Registrar pago individual · ${paying.codigoPredio} (${paying.mes}/${paying.anio})`}
           onClose={() => !busy && setPaying(null)}
           actions={
             <>
@@ -1756,17 +1335,19 @@ function FacturasPage() {
           <div
             style={{
               marginBottom: '1.2rem',
-              padding: '1rem',
-              background: 'var(--color-surface-soft)',
+              padding: '0.9rem',
+              background: 'var(--theme-surface-soft)',
               borderRadius: 'var(--radius-small)',
-              border: '1px solid var(--color-border)',
+              border: '1px solid var(--theme-border)',
             }}
           >
             <p style={{ margin: '0 0 0.35rem' }}>
-              <strong>Propietario:</strong> {paying.nombrePropietario} ({paying.cedulaPropietario})
+              <strong>Propietario:</strong> {paying.nombrePropietario} (
+              {paying.cedulaPropietario})
             </p>
             <p style={{ margin: '0 0 0.35rem' }}>
-              <strong>Valor total factura:</strong> {money(paying.valorFactura)}
+              <strong>Valor total factura:</strong>{' '}
+              {money(paying.valorFactura)}
             </p>
             <p style={{ margin: 0 }}>
               <strong>Saldo pendiente:</strong>{' '}
@@ -1774,7 +1355,11 @@ function FacturasPage() {
             </p>
           </div>
 
-          <form id="pago-factura-form" className="admin-form" onSubmit={handlePaySubmit}>
+          <form
+            id="pago-factura-form"
+            className="admin-form"
+            onSubmit={handlePaySubmit}
+          >
             <div className="admin-form__grid">
               <label className="admin-form__field">
                 Valor a pagar
@@ -1783,7 +1368,9 @@ function FacturasPage() {
                   min="1"
                   type="number"
                   value={payForm.valorPagado}
-                  onChange={(e) => setPayForm({ ...payForm, valorPagado: e.target.value })}
+                  onChange={(e) =>
+                    setPayForm({ ...payForm, valorPagado: e.target.value })
+                  }
                 />
               </label>
               <label className="admin-form__field">
@@ -1792,14 +1379,18 @@ function FacturasPage() {
                   required
                   type="date"
                   value={payForm.fechaPago}
-                  onChange={(e) => setPayForm({ ...payForm, fechaPago: e.target.value })}
+                  onChange={(e) =>
+                    setPayForm({ ...payForm, fechaPago: e.target.value })
+                  }
                 />
               </label>
               <label className="admin-form__field admin-form__field--full">
                 Método de pago
                 <select
                   value={payForm.metodoPago}
-                  onChange={(e) => setPayForm({ ...payForm, metodoPago: e.target.value })}
+                  onChange={(e) =>
+                    setPayForm({ ...payForm, metodoPago: e.target.value })
+                  }
                 >
                   {paymentMethods.map((m) => (
                     <option key={m} value={m}>
@@ -1813,7 +1404,9 @@ function FacturasPage() {
                 <textarea
                   placeholder="Opcional: recibo, referencia de consignación o nota"
                   value={payForm.observacion}
-                  onChange={(e) => setPayForm({ ...payForm, observacion: e.target.value })}
+                  onChange={(e) =>
+                    setPayForm({ ...payForm, observacion: e.target.value })
+                  }
                 />
               </label>
             </div>
@@ -1821,7 +1414,6 @@ function FacturasPage() {
         </AdminModal>
       )}
 
-      {/* Modal Detalle Factura */}
       {detail && (
         <AdminModal
           title={`Factura ${detail.codigoPredio} · ${detail.mes}/${detail.anio}`}
@@ -1865,7 +1457,6 @@ function FacturasPage() {
         </AdminModal>
       )}
 
-      {/* Confirmación Eliminar */}
       {deleting && (
         <ConfirmDialog
           title="Eliminar factura"
@@ -1874,17 +1465,6 @@ function FacturasPage() {
           error={error}
           onCancel={() => setDeleting(null)}
           onConfirm={remove}
-        />
-      )}
-
-      {/* Confirmación Reiniciar Marcas */}
-      {showConfirmResetHistory && (
-        <ConfirmDialog
-          title="Reiniciar marcas de envío de WhatsApp"
-          message="¿Estás seguro de reiniciar el historial de contactos de hoy? Todos los suscriptores volverán a aparecer como 'Pendientes' para un nuevo ciclo de cobro."
-          busy={false}
-          onCancel={() => setShowConfirmResetHistory(false)}
-          onConfirm={handleReiniciarHistorial}
         />
       )}
     </section>
