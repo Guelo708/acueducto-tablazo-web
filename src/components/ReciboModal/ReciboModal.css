@@ -207,45 +207,101 @@
 }
 
 @media print {
+  @page {
+    margin: 8mm;
+  }
+
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  body * {
-    visibility: hidden;
+
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
   }
-  #recibo-imprimible,
-  #recibo-imprimible * {
-    visibility: visible;
+
+  body *:not(:has(#recibo-imprimible)):not(#recibo-imprimible):not(#recibo-imprimible *) {
+    display: none !important;
   }
+
+  .recibo-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
   #recibo-imprimible {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
-    max-width: 100%;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
+
   .recibo-sheet__header {
     background: #0033A0 !important;
     color: #ffffff !important;
+    padding: 0.85rem 1.1rem !important;
   }
+
   .recibo-sheet__title {
     color: #ffffff !important;
+    font-size: 1.15rem !important;
   }
+
   .recibo-sheet__badge {
     background: #E3E829 !important;
     color: #00226B !important;
   }
+
   .recibo-sheet__num strong {
     color: #FFE946 !important;
   }
+
+  .recibo-sheet__body {
+    padding: 0.9rem 1.1rem !important;
+  }
+
   .recibo-sheet__amount-box {
     background: #E0F2FE !important;
     border-color: #00AEC7 !important;
+    padding: 0.65rem 0.95rem !important;
+    margin-bottom: 0.75rem !important;
   }
+
+  .recibo-sheet__amount-box strong {
+    font-size: 1.4rem !important;
+  }
+
+  .recibo-sheet__grid {
+    gap: 0.5rem 0.85rem !important;
+    margin-bottom: 0.75rem !important;
+    font-size: 0.82rem !important;
+  }
+
+  #recibo-imprimible table th,
+  #recibo-imprimible table td {
+    padding: 0.24rem 0.5rem !important;
+    font-size: 0.75rem !important;
+  }
+
   .recibo-actions {
     display: none !important;
   }

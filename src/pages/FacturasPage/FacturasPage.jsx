@@ -66,8 +66,7 @@ function FacturasPage() {
 
   const [consolidadoTarget, setConsolidadoTarget] = useState(null)
   const [ultimoConsolidado, setUltimoConsolidado] = useState(null)
-  const [recibosModalOpen, setRecibosModalOpen] = useState(false)
-  const [reciboActivo, setReciboActivo] = useState(null)
+  const [reciboModalState, setReciboModalState] = useState(null)
 
   const [modal, setModal] = useState(null)
   const [detail, setDetail] = useState(null)
@@ -246,6 +245,20 @@ function FacturasPage() {
     setHistorialWa({ ...actualizado })
   }
 
+  function abrirComprobanteConsolidadoUltimo() {
+    if (!ultimoConsolidado) return
+    const lista = ultimoConsolidado.resultado.pagosGenerados || []
+    if (lista.length === 0) return
+    const principal = lista[0]
+    setReciboModalState({
+      pago: {
+        ...principal,
+        celular: ultimoConsolidado.grupo?.celularRaw || '',
+      },
+      pagosConsolidados: lista,
+    })
+  }
+
   async function handlePagoConsolidadoExitoso({ resultado, grupo }) {
     setConsolidadoTarget(null)
     setSelectedSuscriptor(null)
@@ -258,6 +271,20 @@ function FacturasPage() {
           : '. ') +
         `Saldo restante: ${money(resultado.deudaTotalRestante)}.`,
     )
+
+    if (
+      Array.isArray(resultado.pagosGenerados) &&
+      resultado.pagosGenerados.length > 0
+    ) {
+      const principal = resultado.pagosGenerados[0]
+      setReciboModalState({
+        pago: {
+          ...principal,
+          celular: grupo?.celularRaw || '',
+        },
+        pagosConsolidados: resultado.pagosGenerados,
+      })
+    }
 
     await cargarDatos(false)
   }
@@ -506,7 +533,7 @@ function FacturasPage() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
               <button
                 type="button"
-                onClick={() => setRecibosModalOpen(true)}
+                onClick={abrirComprobanteConsolidadoUltimo}
                 style={{
                   padding: '0.45rem 0.9rem',
                   borderRadius: 'var(--radius-small)',
@@ -518,7 +545,7 @@ function FacturasPage() {
                   color: '#ffffff',
                 }}
               >
-                {`Ver recibos QR (${ultimoConsolidado.resultado.pagosGenerados?.length || 0})`}
+                {`Comprobante consolidado (${money(ultimoConsolidado.resultado.valorTotalConsignado)})`}
               </button>
               <button
                 type="button"
@@ -534,7 +561,7 @@ function FacturasPage() {
                   color: '#ffffff',
                 }}
               >
-                Enviar comprobante por WhatsApp
+                Enviar resumen por WhatsApp
               </button>
             </div>
           )}
@@ -1003,97 +1030,11 @@ function FacturasPage() {
         onSuccess={handlePagoConsolidadoExitoso}
       />
 
-      {recibosModalOpen && ultimoConsolidado && (
-        <AdminModal
-          title={`Recibos generados · ${ultimoConsolidado.resultado.nombrePropietario}`}
-          onClose={() => setRecibosModalOpen(false)}
-          actions={
-            <>
-              <button
-                className="admin-button admin-button--secondary"
-                onClick={() => setRecibosModalOpen(false)}
-                type="button"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                onClick={handleEnviarConfirmacionConsolidadoWhatsApp}
-                style={{
-                  padding: '0.75rem 1.1rem',
-                  borderRadius: 'var(--radius-small)',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  border: '1px solid #15803d',
-                  backgroundColor: '#16a34a',
-                  color: '#ffffff',
-                }}
-              >
-                Enviar resumen por WhatsApp
-              </button>
-            </>
-          }
-        >
-          <div className="entity-table-wrap">
-            <table className="entity-table">
-              <thead>
-                <tr>
-                  <th>Recibo</th>
-                  <th>Predio</th>
-                  <th>Periodo</th>
-                  <th>Abonado</th>
-                  <th>Estado factura</th>
-                  <th>Comprobante</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(ultimoConsolidado.resultado.pagosGenerados || []).map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <strong>#{String(p.id).padStart(5, '0')}</strong>
-                    </td>
-                    <td>{p.codigoPredio}</td>
-                    <td>{formatPeriodo(p.mesFactura, p.anioFactura)}</td>
-                    <td>{money(p.valorPagado)}</td>
-                    <td>
-                      <span
-                        className={`status-badge status-badge--${p.estadoFactura}`}
-                      >
-                        {p.estadoFactura}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="entity-actions">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReciboActivo({
-                              ...p,
-                              celular: ultimoConsolidado.grupo?.celularRaw || '',
-                            })
-                          }
-                          style={{
-                            backgroundColor: '#0033A0',
-                            color: '#ffffff',
-                            borderColor: '#0033A0',
-                          }}
-                        >
-                          Recibo QR
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </AdminModal>
-      )}
-
-      {reciboActivo && (
+      {reciboModalState && (
         <ReciboModal
-          pago={reciboActivo}
-          onClose={() => setReciboActivo(null)}
+          pago={reciboModalState.pago}
+          pagosConsolidados={reciboModalState.pagosConsolidados}
+          onClose={() => setReciboModalState(null)}
         />
       )}
 

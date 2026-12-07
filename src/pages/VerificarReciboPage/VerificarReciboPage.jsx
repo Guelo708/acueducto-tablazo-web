@@ -8,12 +8,17 @@ const money = (v) =>
     style: 'currency',
     currency: 'COP',
     maximumFractionDigits: 0,
-  }).format(v || 0)
+  }).format(Number(v) || 0)
 
 function VerificarReciboPage() {
   const [searchParams] = useSearchParams()
   const id = searchParams.get('id')
   const firma = searchParams.get('firma')
+  const esConsolidado = searchParams.get('consolidado') === '1'
+  const totalConsolidado = Number(searchParams.get('total') || 0)
+  const cuotasConsolidado = Number(searchParams.get('cuotas') || 0)
+  const desdeConsolidado = searchParams.get('desde') || ''
+  const hastaConsolidado = searchParams.get('hasta') || ''
 
   const [estado, setEstado] = useState({ loading: true, data: null, error: '' })
 
@@ -98,7 +103,9 @@ function VerificarReciboPage() {
                 <div>
                   <span className="portal-status-banner__label">
                     {res.valido
-                      ? '✓ RECIBO AUTÉNTICO Y VERIFICADO'
+                      ? esConsolidado
+                        ? '✓ RECIBO CONSOLIDADO AUTÉNTICO Y VERIFICADO'
+                        : '✓ RECIBO AUTÉNTICO Y VERIFICADO'
                       : '✕ COMPROBANTE NO VÁLIDO O ALTERADO'}
                   </span>
                   <p style={{ margin: '0.45rem 0 0', fontSize: '0.95rem' }}>
@@ -112,7 +119,7 @@ function VerificarReciboPage() {
                   <table className="portal-table">
                     <tbody>
                       <tr>
-                        <th>Número de Recibo</th>
+                        <th>Número de Recibo Maestro</th>
                         <td>
                           <strong>#{String(res.numeroRecibo).padStart(5, '0')}</strong>
                         </td>
@@ -135,20 +142,48 @@ function VerificarReciboPage() {
                           {res.codigoPredio} · {res.nombrePredio}
                         </td>
                       </tr>
-                      <tr>
-                        <th>Periodo Pagado</th>
-                        <td>
-                          {String(res.mesFactura).padStart(2, '0')}/{res.anioFactura}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th>Valor Pagado</th>
-                        <td>
-                          <strong style={{ color: '#0033A0', fontSize: '1.1rem' }}>
-                            {money(res.valorPagado)}
-                          </strong>
-                        </td>
-                      </tr>
+                      {esConsolidado && totalConsolidado > 0 ? (
+                        <>
+                          <tr>
+                            <th>Periodos Cubiertos</th>
+                            <td>
+                              <strong>
+                                {desdeConsolidado} a {hastaConsolidado}
+                              </strong>{' '}
+                              ({cuotasConsolidado} facturas)
+                            </td>
+                          </tr>
+                          <tr>
+                            <th>Valor Total Consignado</th>
+                            <td>
+                              <strong style={{ color: '#0033A0', fontSize: '1.15rem' }}>
+                                {money(totalConsolidado)}
+                              </strong>{' '}
+                              <small style={{ color: '#475569' }}>
+                                (Cuota inicial #{String(res.numeroRecibo).padStart(5, '0')}:{' '}
+                                {money(res.valorPagado)})
+                              </small>
+                            </td>
+                          </tr>
+                        </>
+                      ) : (
+                        <>
+                          <tr>
+                            <th>Periodo Pagado</th>
+                            <td>
+                              {String(res.mesFactura).padStart(2, '0')}/{res.anioFactura}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th>Valor Pagado</th>
+                            <td>
+                              <strong style={{ color: '#0033A0', fontSize: '1.1rem' }}>
+                                {money(res.valorPagado)}
+                              </strong>
+                            </td>
+                          </tr>
+                        </>
+                      )}
                       <tr>
                         <th>Fecha y Medio de Pago</th>
                         <td>
