@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  MAX_PERIODOS_RANGO,
+  buscarTarifaParaPeriodo,
+  construirPlanFacturacionRango,
+  filtrarPrediosPorAlcance,
+  generarListaPeriodos,
+  obtenerAtajosRango,
+  resumirResultadosLote,
+  validarRangoPeriodos,
+} from './facturacionMasivaUtils.js'
+
+test('genera periodos ordenados cruzando cambio de año', () => {
+  const periodos = generarListaPeriodos(11, 2024, 2, 2025)
+
+  assert.deepEqual(periodos, [
+    { mes: 11, anio: 2024, key: '2024-11' },
+    { mes: 12, anio: 2024, key: '2024-12' },
+    { mes: 1, anio: 2025, key: '2025-01' },
+    { mes: 2, anio: 2025, key: '2025-02' },
+  ])
+})
+
+test('rechaza rangos invertidos o superiores al límite máximo', () => {
+  assert.equal(validarRangoPeriodos(5, 2025, 3, 2025).valido, false)
+  assert.deepEqual(generarListaPeriodos(5, 2025, 3, 2025), [])
+
+  const demasiadoLargo = validarRangoPeriodos(1, 2015, 1, 2026)
+  assert.equal(demasiadoLargo.valido, false)
+  assert.match(demasiadoLargo.error, new RegExp(String(MAX_PERIODOS_RANGO)))
+})
+
+test('calcula atajos de rango correctamente respecto a la fecha de referencia', () => {
+  const atajos = obtenerAtajosRango(new Date(2026, 11, 20))
+  const anioActual = atajos.find((a) => a.id === 'anio-actual')
+  const ultimos6 = atajos.find((a) => a.id === 'ultimos-6')
+  const ultimos12 = atajos.find((a) => a.id === 'ultimos-12')
+
+  assert.equal(atajos.length, 3)
+  assert.deepEqual(
+    {
+      mi: anioActual.mesInicio,
+      ai: anioActual.anioInicio,
+      mf: anioActual.mesFin,
+      af: anioActual.anioFin,
+    },
+    { mi: 1, ai: 2026, mf: 12, af: 2026 },
+  )
+  assert.deepEqual(
+    {
+      mi: ultimos6.mesInicio,
+      ai: ultimos6.anioInicio,
+      mf: ultimos6.mesFin,
+      af: ultimos6.anioFin,
+    },
+    { mi: 7, ai: 2026, mf: 12, af: 2026 },
+  )
+  assert.deepEqual(
+    {
+      mi: ultimos12.mesInicio,
+      ai: ultimos12.anioInicio,
+      mf: ultimos12.mesFin,
+      af: ultimos12.anioFin,
+    },
+    { mi: 1, ai: 2026, mf: 12, af: 2026 },
+  )
+})
+
+test('selecciona la tarifa vigente correcta según tipo de predio y fecha', () => {
+  const tarifas = [
+    { id: 1, tipoPredio: { id: 10 }, valor: 15000, fechaInicio: '2024-01-01', fechaFin: '2024-12-31' },
+    { id: 2, tipoPredio: { id: 10 }, valor: 18000, fechaInicio: '2025-01-01', fechaFin: null },
+    { id: 3, tipoPredio: { id: 20 }, valor: 35000, fechaInicio: '2025-01-01', fechaFin: null },
+  ]
+
+  assert.equal(buscarTarifaParaPeriodo(tarifas, 10, 6, 2024)?.valor, 15000)
+  assert.equal(buscarTarifaParaPeriodo(tarifas, 10, 1, 2025)?.valor, 18000)
+  assert.equal(buscarTarifaParaPeriodo(tarifas, 20, 12, 2025)?.valor, 35000)
+  assert.equal(buscarTarifaParaPeriodo(tarifas, 10, 12, 2023), null)
+})
+
+test('construye el plan omitiendo facturas existentes y detectando periodos sin tarifa', () => {
+  const prediosSeleccionados = [
+    {
+      id: 1,
+      codigoPredio: 'PR-001',
+      nombrePredio: 'La Esperanza',
+      propietario: { id: 50, nombreCompleto: 'Ana Gómez' },
+      tipoPredio: { id: 10, nombre: 'Residencial' },
+    },
+  ]
+  const periodos = generarListaPeriodos(12, 2024, 3, 2025)
+  const facturasExistentes = [
+    { id: 99, codigoPredio: 'pr-001', mes: 1, anio: 2025, estado: 'PAGADA', valorFactura: 18000 },
+  ]
+  const tarifas = [
+    { id: 2, tipoPredio: { id: 10 }, valor: 18000, fechaInicio: '2025-01-01', fechaFin: null },
+  ]
+
+  const plan = construirPlanFacturacionRango({
+    prediosSeleccionados,
+    periodos,
+    facturasExistentes,
+    tarifas,
+  })
+
+  assert.equal(plan.resumen.totalSlots, 4)
+  assert.equal(plan.resumen.yaFacturados, 1)
+  assert.equal(plan.resumen.pendientes, 3)
+  assert.equal(plan.resumen.sinTarifa, 1)
+  assert.equal(plan.resumen.valorEstimadoTotal, 36000)
+
+  const ene = plan.items.find((i) => i.mes === 1 && i.anio === 2025)
+  assert.equal(ene.yaFacturado, true)
+  assert.equal(ene.estadoExistente, 'PAGADA')
+
+  const dic = plan.items.find((i) => i.mes === 12 && i.anio === 2024)
+  assert.equal(dic.yaFacturado, false)
+  assert.equal(dic.tieneTarifa, false)
+})
+
+test('filtra predios por alcance individual o por suscriptor y resume resultados', () => {
+  const predios = [
+    { id: 1, propietario: { id: 10 } },
+    { id: 2, propietario: { id: 10 } },
+    { id: 3, propietario: { id: 20 } },
+  ]
+
+  assert.equal(
+    filtrarPrediosPorAlcance({ predios, scopeType: 'predio', predioId: '2' }).length,
+    1,
+  )
+  assert.equal(
+    filtrarPrediosPorAlcance({ predios, scopeType: 'suscriptor', propietarioId: '10' }).length,
+    2,
+  )
+
+  const resumen = resumirResultadosLote(
+    {
+      '1__2025-01': { status: 'ok' },
+      '1__2025-02': { status: 'ok' },
+      '1__2025-03': { status: 'error', message: 'Sin tarifa vigente' },
+    },
+    4,
+  )
+  assert.equal(resumen.creadas, 2)
+  assert.equal(resumen.fallidas, 1)
+  assert.equal(resumen.omitidas, 4)
+  assert.equal(resumen.errores[0].message, 'Sin tarifa vigente')
+})

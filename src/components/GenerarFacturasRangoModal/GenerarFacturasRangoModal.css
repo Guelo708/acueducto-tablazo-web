@@ -1,0 +1,334 @@
+.rango-modal__stack {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.rango-modal__scope-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.rango-modal__scope-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.8rem 1rem;
+  text-align: left;
+  cursor: pointer;
+  color: var(--theme-text-strong);
+  background: var(--theme-surface-soft);
+  border: 2px solid var(--theme-border);
+  border-radius: var(--radius-small);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rango-modal__scope-tab strong {
+  font-size: 0.94rem;
+}
+
+.rango-modal__scope-tab span {
+  font-size: 0.78rem;
+  color: var(--theme-text-muted);
+}
+
+.rango-modal__scope-tab--active {
+  background: rgb(0 51 160 / 8%);
+  border-color: var(--color-primary);
+}
+
+.rango-modal__scope-tab--active strong {
+  color: var(--color-primary);
+}
+
+.rango-modal__scope-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.rango-modal__box {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem;
+  background: var(--theme-surface-soft);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-small);
+}
+
+.rango-modal__box-title {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--theme-text-muted);
+}
+
+.rango-modal__period-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.rango-modal__presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.rango-modal__presets-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--theme-text-muted);
+  margin-right: 0.25rem;
+}
+
+.rango-modal__preset-btn {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: #0033a0;
+  background: #e8f0fe;
+  border: 1px solid #93c5fd;
+  border-radius: var(--radius-small);
+}
+
+.rango-modal__preset-btn:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.rango-modal__preset-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.rango-modal__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.rango-modal__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--theme-text-strong);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+}
+
+.rango-modal__kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.rango-modal__kpi {
+  padding: 0.75rem 0.9rem;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-small);
+}
+
+.rango-modal__kpi span {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--theme-text-muted);
+}
+
+.rango-modal__kpi strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.15rem;
+  color: var(--theme-text-strong);
+}
+
+.rango-modal__kpi--accent strong {
+  color: #0033a0;
+}
+
+.rango-modal__warning {
+  padding: 0.7rem 0.95rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: var(--radius-small);
+}
+
+.rango-modal__progress {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  background: #eef4fc;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-small);
+}
+
+.rango-modal__progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #00226b;
+}
+
+.rango-modal__progress-track {
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  background: #dbeafe;
+  border-radius: 999px;
+}
+
+.rango-modal__progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0033a0, #00aec7);
+  transition: width 0.2s ease;
+}
+
+.rango-modal__table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.rango-modal__table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.rango-modal__link-btn {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: #0033a0;
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+}
+
+.rango-modal__link-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.rango-modal__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--theme-text-muted);
+  cursor: pointer;
+}
+
+.rango-modal__table-wrap {
+  max-height: 290px;
+  overflow: auto;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-small);
+}
+
+.rango-modal__row--muted {
+  opacity: 0.62;
+}
+
+.rango-modal__row--error {
+  background: rgb(253 232 232 / 55%);
+}
+
+.rango-modal__row--ok {
+  background: rgb(240 253 244 / 65%);
+}
+
+.rango-modal__error-note {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: #b42318;
+  font-weight: 600;
+}
+
+.rango-modal__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.rango-modal__badge--pending {
+  color: #0033a0;
+  background: #e8f0fe;
+  border: 1px solid #bfdbfe;
+}
+
+.rango-modal__badge--skip {
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+}
+
+.rango-modal__badge--warning {
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+}
+
+.rango-modal__badge--ok {
+  color: #15803d;
+  background: #dcfce7;
+  border: 1px solid #bbf7d0;
+}
+
+.rango-modal__badge--error {
+  color: #b42318;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+}
+
+.rango-modal__badge--running {
+  color: #0e7490;
+  background: #cffafe;
+  border: 1px solid #a5f3fc;
+}
+
+.rango-modal__subtext {
+  font-size: 0.76rem;
+  color: var(--theme-text-muted);
+}
+
+.rango-modal__empty {
+  padding: 1.4rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--theme-text-muted);
+}
+
+@media (max-width: 720px) {
+  .rango-modal__scope-tabs,
+  .rango-modal__kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .rango-modal__period-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

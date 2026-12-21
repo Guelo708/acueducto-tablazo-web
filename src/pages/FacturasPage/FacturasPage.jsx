@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import AdminModal from '../../components/AdminModal/AdminModal.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog.jsx'
+import GenerarFacturasRangoModal from '../../components/GenerarFacturasRangoModal/GenerarFacturasRangoModal.jsx'
 import PagoConsolidadoModal from '../../components/PagoConsolidadoModal/PagoConsolidadoModal.jsx'
 import ReciboModal from '../../components/ReciboModal/ReciboModal.jsx'
 import { listarPredios } from '../../services/predioService.js'
+import { listarTarifas } from '../../services/tarifaService.js'
 import { listarUsuarios } from '../../services/usuarioService.js'
 import {
   actualizarFacturasVencidas,
@@ -53,6 +55,7 @@ function FacturasPage() {
   const [predios, setPredios] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [pagos, setPagos] = useState([])
+  const [tarifas, setTarifas] = useState([])
   const [usuariosMap, setUsuariosMap] = useState({})
   const [prediosMap, setPrediosMap] = useState({})
 
@@ -69,10 +72,15 @@ function FacturasPage() {
   const [reciboModalState, setReciboModalState] = useState(null)
 
   const [modal, setModal] = useState(null)
+  const [modalResult, setModalResult] = useState(null)
+  const [showRangoModal, setShowRangoModal] = useState(false)
+  const [resultadoModal, setResultadoModal] = useState(null)
   const [detail, setDetail] = useState(null)
   const [deleting, setDeleting] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
   const [paying, setPaying] = useState(null)
   const [payBalance, setPayBalance] = useState(null)
+  const [payModalResult, setPayModalResult] = useState(null)
   const [form, setForm] = useState({
     predioId: '',
     mes: new Date().getMonth() + 1,
@@ -110,22 +118,25 @@ function FacturasPage() {
   async function cargarDatos(showLoading = false) {
     try {
       if (showLoading) setLoading(true)
-      const [facturas, listaPredios, listaUsuarios, listaPagos] =
+      const [facturas, listaPredios, listaUsuarios, listaPagos, listaTarifas] =
         await Promise.all([
           listarFacturas(),
           listarPredios(),
           listarUsuarios().catch(() => []),
           listarPagos().catch(() => []),
+          listarTarifas().catch(() => []),
         ])
       const fArr = Array.isArray(facturas) ? facturas : []
       const pArr = Array.isArray(listaPredios) ? listaPredios : []
       const uArr = Array.isArray(listaUsuarios) ? listaUsuarios : []
       const pgArr = Array.isArray(listaPagos) ? listaPagos : []
+      const tArr = Array.isArray(listaTarifas) ? listaTarifas : []
 
       setItems(fArr)
       setPredios(pArr)
       setUsuarios(uArr)
       setPagos(pgArr)
+      setTarifas(tArr)
       hidratarCatalogos(pArr, uArr)
     } catch (e) {
       setError(e.message)
@@ -139,23 +150,26 @@ function FacturasPage() {
 
     async function initialLoad() {
       try {
-        const [facturas, listaPredios, listaUsuarios, listaPagos] =
+        const [facturas, listaPredios, listaUsuarios, listaPagos, listaTarifas] =
           await Promise.all([
             listarFacturas(),
             listarPredios(),
             listarUsuarios().catch(() => []),
             listarPagos().catch(() => []),
+            listarTarifas().catch(() => []),
           ])
         if (active) {
           const fArr = Array.isArray(facturas) ? facturas : []
           const pArr = Array.isArray(listaPredios) ? listaPredios : []
           const uArr = Array.isArray(listaUsuarios) ? listaUsuarios : []
           const pgArr = Array.isArray(listaPagos) ? listaPagos : []
+          const tArr = Array.isArray(listaTarifas) ? listaTarifas : []
 
           setItems(fArr)
           setPredios(pArr)
           setUsuarios(uArr)
           setPagos(pgArr)
+          setTarifas(tArr)
           hidratarCatalogos(pArr, uArr)
         }
       } catch (e) {
@@ -323,31 +337,40 @@ function FacturasPage() {
         facturasPendientes: grupo.facturasPendientes,
       })
     } catch (err) {
-      setError(`No se pudo generar el estado de cuenta PDF: ${err.message}`)
+      setResultadoModal({
+        type: 'error',
+        title: 'Error al generar PDF',
+        message: `No se pudo generar el estado de cuenta PDF: ${err.message}`,
+      })
     }
   }
 
   function handleExportarVcf() {
-    setError('')
     const exportados = exportarContactosWhatsAppVcf(usuarios, predios)
     if (exportados === 0) {
-      setError(
-        'No se encontraron suscriptores con número celular válido para exportar.',
-      )
+      setResultadoModal({
+        type: 'error',
+        title: 'Exportación de contactos (.vcf)',
+        message:
+          'No se encontraron suscriptores con número celular válido para exportar.',
+      })
       return
     }
-    setFeedback(
-      `Se descargó el archivo .vcf con ${exportados} contactos listos para importar al teléfono y crear tu Lista de Difusión en WhatsApp.`,
-    )
+    setResultadoModal({
+      type: 'success',
+      title: 'Contactos exportados (.vcf)',
+      message: `Se descargó el archivo .vcf con ${exportados} contactos listos para importar al teléfono y crear tu Lista de Difusión en WhatsApp.`,
+    })
   }
 
   function handleExportarCsv() {
-    setError('')
     const tpl = PLANTILLAS_PREDEFINIDAS[plantillaKey]?.texto || null
     const exportados = exportarCarteraParaEnvioMasivoCsv(carteraFiltrada, tpl)
-    setFeedback(
-      `Se exportaron ${exportados} registros de cartera en formato CSV con mensajes personalizados.`,
-    )
+    setResultadoModal({
+      type: 'success',
+      title: 'Cartera exportada (.csv)',
+      message: `Se exportaron ${exportados} registros de cartera en formato CSV con mensajes personalizados.`,
+    })
   }
 
   function enviarCobroWhatsApp(factura) {
@@ -383,46 +406,90 @@ function FacturasPage() {
     try {
       await descargarFacturaPdf(factura)
     } catch (err) {
-      setError(`No se pudo generar el PDF: ${err.message}`)
+      setResultadoModal({
+        type: 'error',
+        title: 'Error al generar PDF',
+        message: `No se pudo generar el PDF: ${err.message}`,
+      })
     }
+  }
+
+  function openGenerateModal(mode) {
+    setModalResult(null)
+    setModal(mode)
+  }
+
+  function closeGenerateModal() {
+    if (busy) return
+    setModal(null)
+    setModalResult(null)
   }
 
   async function generate(e) {
     e.preventDefault()
     try {
       setBusy(true)
+      setModalResult(null)
+      const periodoTexto = formatPeriodo(form.mes, form.anio)
       if (modal === 'monthly') {
         const data = await generarFacturasMensuales(
           Number(form.mes),
           Number(form.anio),
         )
-        setItems((c) => [...c, ...(Array.isArray(data) ? data : [])])
-        setFeedback(`${data?.length ?? 0} facturas generadas.`)
+        const cantidad = Array.isArray(data) ? data.length : 0
+        setModalResult({
+          type: 'success',
+          message: `${cantidad} ${cantidad === 1 ? 'factura generada' : 'facturas generadas'} para el periodo ${periodoTexto}.`,
+        })
+        await cargarDatos(false)
       } else {
-        const saved = await generarFactura({
+        const predioSeleccionado = predios.find(
+          (p) => String(p.id) === String(form.predioId),
+        )
+        await generarFactura({
           predioId: Number(form.predioId),
           mes: Number(form.mes),
           anio: Number(form.anio),
         })
-        setItems((c) => [...c, saved])
-        setFeedback('Factura generada correctamente.')
+        const detallePredio = predioSeleccionado
+          ? `${predioSeleccionado.codigoPredio} · ${predioSeleccionado.nombrePredio}`
+          : 'el predio seleccionado'
+        setModalResult({
+          type: 'success',
+          message: `Factura generada correctamente para ${detallePredio} (${periodoTexto}).`,
+        })
+        await cargarDatos(false)
       }
-      setModal(null)
-    } catch (e) {
-      setError(e.message)
+    } catch (err) {
+      setModalResult({
+        type: 'error',
+        message: err.message || 'No fue posible generar la factura.',
+      })
     } finally {
       setBusy(false)
     }
+  }
+
+  async function handleFacturasRangoGeneradas() {
+    await cargarDatos(false)
   }
 
   async function updateOverdue() {
     try {
       setBusy(true)
       const count = await actualizarFacturasVencidas()
-      setFeedback(`${count} facturas actualizadas.`)
       await cargarDatos(false)
-    } catch (e) {
-      setError(e.message)
+      setResultadoModal({
+        type: 'success',
+        title: 'Facturas vencidas actualizadas',
+        message: `${count} ${count === 1 ? 'factura actualizada' : 'facturas actualizadas'}.`,
+      })
+    } catch (err) {
+      setResultadoModal({
+        type: 'error',
+        title: 'Error al actualizar vencidas',
+        message: err.message || 'No fue posible actualizar las facturas vencidas.',
+      })
     } finally {
       setBusy(false)
     }
@@ -431,11 +498,18 @@ function FacturasPage() {
   async function remove() {
     try {
       setBusy(true)
+      setDeleteError('')
+      const info = `${deleting.codigoPredio} (${deleting.mes}/${deleting.anio})`
       await eliminarFactura(deleting.id)
       setItems((c) => c.filter((x) => x.id !== deleting.id))
       setDeleting(null)
-    } catch (e) {
-      setError(e.message)
+      setResultadoModal({
+        type: 'success',
+        title: 'Factura eliminada',
+        message: `La factura ${info} se eliminó correctamente.`,
+      })
+    } catch (err) {
+      setDeleteError(err.message || 'No fue posible eliminar la factura.')
     } finally {
       setBusy(false)
     }
@@ -444,6 +518,7 @@ function FacturasPage() {
   async function openPayModal(factura) {
     setPaying(factura)
     setPayBalance(null)
+    setPayModalResult(null)
     setPayForm({
       valorPagado: factura.saldoPendiente ?? factura.valorFactura ?? '',
       fechaPago: new Date().toISOString().slice(0, 10),
@@ -466,6 +541,7 @@ function FacturasPage() {
     e.preventDefault()
     try {
       setBusy(true)
+      setPayModalResult(null)
       await registrarPago({
         facturaId: Number(paying.id),
         valorPagado: Number(payForm.valorPagado),
@@ -474,14 +550,17 @@ function FacturasPage() {
         observacion: payForm.observacion || null,
       })
       const facturaInfo = `${paying.codigoPredio} (${paying.mes}/${paying.anio})`
-      setPaying(null)
       setSelectedSuscriptor(null)
-      setFeedback(
-        `Pago de ${money(payForm.valorPagado)} registrado con éxito para la factura ${facturaInfo}.`,
-      )
+      setPayModalResult({
+        type: 'success',
+        message: `Pago de ${money(payForm.valorPagado)} registrado con éxito para la factura ${facturaInfo}.`,
+      })
       await cargarDatos(false)
     } catch (err) {
-      setError(err.message)
+      setPayModalResult({
+        type: 'error',
+        message: err.message || 'No fue posible registrar el pago.',
+      })
     } finally {
       setBusy(false)
     }
@@ -502,14 +581,21 @@ function FacturasPage() {
         <div className="entity-actions">
           <button
             className="admin-button admin-button--primary"
-            onClick={() => setModal('single')}
+            onClick={() => openGenerateModal('single')}
             type="button"
           >
             Generar factura
           </button>
           <button
             className="admin-button admin-button--secondary"
-            onClick={() => setModal('monthly')}
+            onClick={() => setShowRangoModal(true)}
+            type="button"
+          >
+            Generar por rango
+          </button>
+          <button
+            className="admin-button admin-button--secondary"
+            onClick={() => openGenerateModal('monthly')}
             type="button"
           >
             Generación mensual
@@ -1004,13 +1090,16 @@ function FacturasPage() {
                             >
                               Pagar
                             </button>
-                            <button
-                              className="danger"
-                              type="button"
-                              onClick={() => setDeleting(x)}
-                            >
-                              Eliminar
-                            </button>
+                              <button
+                                className="danger"
+                                type="button"
+                                onClick={() => {
+                                  setDeleteError('')
+                                  setDeleting(x)
+                                }}
+                              >
+                                Eliminar
+                              </button>
                           </div>
                         </td>
                       </tr>
@@ -1029,6 +1118,17 @@ function FacturasPage() {
         onClose={() => setConsolidadoTarget(null)}
         onSuccess={handlePagoConsolidadoExitoso}
       />
+
+      {showRangoModal && (
+        <GenerarFacturasRangoModal
+          predios={predios}
+          usuarios={usuarios}
+          facturas={items}
+          tarifas={tarifas}
+          onClose={() => setShowRangoModal(false)}
+          onSuccess={handleFacturasRangoGeneradas}
+        />
+      )}
 
       {reciboModalState && (
         <ReciboModal
@@ -1176,106 +1276,183 @@ function FacturasPage() {
               ? 'Generar facturas mensuales'
               : 'Generar factura'
           }
-          onClose={() => setModal(null)}
+          onClose={closeGenerateModal}
           actions={
-            <>
-              <button
-                className="admin-button admin-button--secondary"
-                onClick={() => setModal(null)}
-                type="button"
-              >
-                Cancelar
-              </button>
-              <button
-                className="admin-button admin-button--primary"
-                type="submit"
-                form="factura-form"
-                disabled={busy}
-              >
-                Generar
-              </button>
-            </>
+            modalResult?.type === 'success' ? (
+              <>
+                <button
+                  className="admin-button admin-button--secondary"
+                  onClick={() => setModalResult(null)}
+                  type="button"
+                >
+                  {modal === 'monthly' ? 'Generar otro periodo' : 'Generar otra'}
+                </button>
+                <button
+                  className="admin-button admin-button--primary"
+                  onClick={closeGenerateModal}
+                  type="button"
+                >
+                  Cerrar
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="admin-button admin-button--secondary"
+                  onClick={closeGenerateModal}
+                  type="button"
+                  disabled={busy}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-button admin-button--primary"
+                  type="submit"
+                  form="factura-form"
+                  disabled={busy}
+                >
+                  {busy ? 'Generando...' : 'Generar'}
+                </button>
+              </>
+            )
           }
         >
-          <form id="factura-form" className="admin-form" onSubmit={generate}>
-            <div className="admin-form__grid">
-              {modal === 'single' && (
-                <label className="admin-form__field admin-form__field--full">
-                  Predio
-                  <select
-                    required
-                    value={form.predioId}
-                    onChange={(e) =>
-                      setForm({ ...form, predioId: e.target.value })
-                    }
-                  >
-                    <option value="">Selecciona</option>
-                    {predios.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.codigoPredio} · {p.nombrePredio}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label className="admin-form__field">
-                Mes
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  max="12"
-                  value={form.mes}
-                  onChange={(e) =>
-                    setForm({ ...form, mes: e.target.value })
-                  }
-                />
-              </label>
-              <label className="admin-form__field">
-                Año
-                <input
-                  required
-                  type="number"
-                  min="2020"
-                  value={form.anio}
-                  onChange={(e) =>
-                    setForm({ ...form, anio: e.target.value })
-                  }
-                />
-              </label>
+          {modalResult && (
+            <div
+              className={`entity-feedback ${
+                modalResult.type === 'success'
+                  ? 'entity-feedback--success'
+                  : 'entity-feedback--error'
+              }`}
+              role={modalResult.type === 'success' ? 'status' : 'alert'}
+              style={{ marginBottom: '1rem' }}
+            >
+              {modalResult.message}
             </div>
-          </form>
+          )}
+
+          {modalResult?.type !== 'success' && (
+            <form id="factura-form" className="admin-form" onSubmit={generate}>
+              <div className="admin-form__grid">
+                {modal === 'single' && (
+                  <label className="admin-form__field admin-form__field--full">
+                    Predio
+                    <select
+                      required
+                      disabled={busy}
+                      value={form.predioId}
+                      onChange={(e) => {
+                        setModalResult(null)
+                        setForm({ ...form, predioId: e.target.value })
+                      }}
+                    >
+                      <option value="">Selecciona</option>
+                      {predios.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.codigoPredio} · {p.nombrePredio}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="admin-form__field">
+                  Mes
+                  <input
+                    required
+                    disabled={busy}
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={form.mes}
+                    onChange={(e) => {
+                      setModalResult(null)
+                      setForm({ ...form, mes: e.target.value })
+                    }}
+                  />
+                </label>
+                <label className="admin-form__field">
+                  Año
+                  <input
+                    required
+                    disabled={busy}
+                    type="number"
+                    min="2020"
+                    value={form.anio}
+                    onChange={(e) => {
+                      setModalResult(null)
+                      setForm({ ...form, anio: e.target.value })
+                    }}
+                  />
+                </label>
+              </div>
+            </form>
+          )}
         </AdminModal>
       )}
 
       {paying && (
         <AdminModal
           title={`Registrar pago individual · ${paying.codigoPredio} (${paying.mes}/${paying.anio})`}
-          onClose={() => !busy && setPaying(null)}
+          onClose={() => {
+            if (!busy) {
+              setPaying(null)
+              setPayModalResult(null)
+            }
+          }}
           actions={
-            <>
-              <button
-                className="admin-button admin-button--secondary"
-                onClick={() => setPaying(null)}
-                type="button"
-                disabled={busy}
-              >
-                Cancelar
-              </button>
+            payModalResult?.type === 'success' ? (
               <button
                 className="admin-button admin-button--primary"
-                type="submit"
-                form="pago-factura-form"
-                disabled={busy}
+                onClick={() => {
+                  setPaying(null)
+                  setPayModalResult(null)
+                }}
+                type="button"
               >
-                {busy ? 'Registrando...' : 'Registrar pago'}
+                Cerrar
               </button>
-            </>
+            ) : (
+              <>
+                <button
+                  className="admin-button admin-button--secondary"
+                  onClick={() => {
+                    setPaying(null)
+                    setPayModalResult(null)
+                  }}
+                  type="button"
+                  disabled={busy}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-button admin-button--primary"
+                  type="submit"
+                  form="pago-factura-form"
+                  disabled={busy}
+                >
+                  {busy ? 'Registrando...' : 'Registrar pago'}
+                </button>
+              </>
+            )
           }
         >
+          {payModalResult && (
+            <div
+              className={`entity-feedback ${
+                payModalResult.type === 'success'
+                  ? 'entity-feedback--success'
+                  : 'entity-feedback--error'
+              }`}
+              role={payModalResult.type === 'success' ? 'status' : 'alert'}
+              style={{ marginBottom: '1rem' }}
+            >
+              {payModalResult.message}
+            </div>
+          )}
+
           <div
             style={{
-              marginBottom: '1.2rem',
+              marginBottom: payModalResult?.type === 'success' ? 0 : '1.2rem',
               padding: '0.9rem',
               background: 'var(--theme-surface-soft)',
               borderRadius: 'var(--radius-small)',
@@ -1296,62 +1473,68 @@ function FacturasPage() {
             </p>
           </div>
 
-          <form
-            id="pago-factura-form"
-            className="admin-form"
-            onSubmit={handlePaySubmit}
-          >
-            <div className="admin-form__grid">
-              <label className="admin-form__field">
-                Valor a pagar
-                <input
-                  required
-                  min="1"
-                  type="number"
-                  value={payForm.valorPagado}
-                  onChange={(e) =>
-                    setPayForm({ ...payForm, valorPagado: e.target.value })
-                  }
-                />
-              </label>
-              <label className="admin-form__field">
-                Fecha de pago
-                <input
-                  required
-                  type="date"
-                  value={payForm.fechaPago}
-                  onChange={(e) =>
-                    setPayForm({ ...payForm, fechaPago: e.target.value })
-                  }
-                />
-              </label>
-              <label className="admin-form__field admin-form__field--full">
-                Método de pago
-                <select
-                  value={payForm.metodoPago}
-                  onChange={(e) =>
-                    setPayForm({ ...payForm, metodoPago: e.target.value })
-                  }
-                >
-                  {paymentMethods.map((m) => (
-                    <option key={m} value={m}>
-                      {m.replaceAll('_', ' ')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="admin-form__field admin-form__field--full">
-                Observación
-                <textarea
-                  placeholder="Opcional: recibo, referencia de consignación o nota"
-                  value={payForm.observacion}
-                  onChange={(e) =>
-                    setPayForm({ ...payForm, observacion: e.target.value })
-                  }
-                />
-              </label>
-            </div>
-          </form>
+          {payModalResult?.type !== 'success' && (
+            <form
+              id="pago-factura-form"
+              className="admin-form"
+              onSubmit={handlePaySubmit}
+            >
+              <div className="admin-form__grid">
+                <label className="admin-form__field">
+                  Valor a pagar
+                  <input
+                    required
+                    min="1"
+                    type="number"
+                    value={payForm.valorPagado}
+                    onChange={(e) => {
+                      setPayModalResult(null)
+                      setPayForm({ ...payForm, valorPagado: e.target.value })
+                    }}
+                  />
+                </label>
+                <label className="admin-form__field">
+                  Fecha de pago
+                  <input
+                    required
+                    type="date"
+                    value={payForm.fechaPago}
+                    onChange={(e) => {
+                      setPayModalResult(null)
+                      setPayForm({ ...payForm, fechaPago: e.target.value })
+                    }}
+                  />
+                </label>
+                <label className="admin-form__field admin-form__field--full">
+                  Método de pago
+                  <select
+                    value={payForm.metodoPago}
+                    onChange={(e) => {
+                      setPayModalResult(null)
+                      setPayForm({ ...payForm, metodoPago: e.target.value })
+                    }}
+                  >
+                    {paymentMethods.map((m) => (
+                      <option key={m} value={m}>
+                        {m.replaceAll('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="admin-form__field admin-form__field--full">
+                  Observación
+                  <textarea
+                    placeholder="Opcional: recibo, referencia de consignación o nota"
+                    value={payForm.observacion}
+                    onChange={(e) => {
+                      setPayModalResult(null)
+                      setPayForm({ ...payForm, observacion: e.target.value })
+                    }}
+                  />
+                </label>
+              </div>
+            </form>
+          )}
         </AdminModal>
       )}
 
@@ -1403,10 +1586,41 @@ function FacturasPage() {
           title="Eliminar factura"
           message={`Se eliminará la factura ${deleting.codigoPredio} ${deleting.mes}/${deleting.anio}.`}
           busy={busy}
-          error={error}
-          onCancel={() => setDeleting(null)}
+          error={deleteError}
+          onCancel={() => {
+            setDeleting(null)
+            setDeleteError('')
+          }}
           onConfirm={remove}
         />
+      )}
+
+      {resultadoModal && (
+        <AdminModal
+          eyebrow={resultadoModal.type === 'success' ? 'Operación completada' : 'Error'}
+          title={resultadoModal.title}
+          onClose={() => setResultadoModal(null)}
+          actions={
+            <button
+              className="admin-button admin-button--primary"
+              type="button"
+              onClick={() => setResultadoModal(null)}
+            >
+              Aceptar
+            </button>
+          }
+        >
+          <div
+            className={`entity-feedback ${
+              resultadoModal.type === 'success'
+                ? 'entity-feedback--success'
+                : 'entity-feedback--error'
+            }`}
+            role={resultadoModal.type === 'success' ? 'status' : 'alert'}
+          >
+            {resultadoModal.message}
+          </div>
+        </AdminModal>
       )}
     </section>
   )
