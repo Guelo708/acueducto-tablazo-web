@@ -28,10 +28,13 @@ import {
   formatInicioFacturacionPredio,
   obtenerInicioFacturacionPredio,
 } from '../../utils/facturacionMasivaUtils.js'
+import { fechaHoyColombia } from '../../utils/fechaUtils.js'
 import {
   PLANTILLAS_PREDEFINIDAS,
   abrirWhatsAppCobroConsolidado,
+  agregarSaldosAFacturas,
   agruparCarteraPorSuscriptor,
+  construirMensajeCobroFactura,
   exportarCarteraParaEnvioMasivoCsv,
   exportarContactosWhatsAppVcf,
   formatPeriodo,
@@ -54,12 +57,26 @@ const paymentMethods = [
 
 const money = moneyFormat
 
+const MENSAJE_SIN_SALDOS =
+  'No se pudieron actualizar los pagos, así que los saldos no son confiables. El cobro y las exportaciones de cartera quedan desactivados hasta volver a cargarlos.'
+
+// Devuelve null si falla: una lista vacía haría ver como adeudado lo ya pagado.
+async function consultarPagos() {
+  try {
+    const lista = await listarPagos()
+    return Array.isArray(lista) ? lista : null
+  } catch {
+    return null
+  }
+}
+
 function FacturasPage() {
   const [activeTab, setActiveTab] = useState('cartera')
   const [items, setItems] = useState([])
   const [predios, setPredios] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [pagos, setPagos] = useState([])
+  const [saldosDisponibles, setSaldosDisponibles] = useState(true)
   const [tarifas, setTarifas] = useState([])
   const [usuariosMap, setUsuariosMap] = useState({})
   const [prediosMap, setPrediosMap] = useState({})
@@ -93,7 +110,7 @@ function FacturasPage() {
   })
   const [payForm, setPayForm] = useState({
     valorPagado: '',
-    fechaPago: new Date().toISOString().slice(0, 10),
+    fechaPago: fechaHoyColombia(),
     metodoPago: 'EFECTIVO',
     observacion: '',
   })
@@ -128,23 +145,26 @@ function FacturasPage() {
           listarFacturas(),
           listarPredios(),
           listarUsuarios().catch(() => []),
-          listarPagos().catch(() => []),
+          consultarPagos(),
           listarTarifas().catch(() => []),
         ])
       const fArr = Array.isArray(facturas) ? facturas : []
       const pArr = Array.isArray(listaPredios) ? listaPredios : []
       const uArr = Array.isArray(listaUsuarios) ? listaUsuarios : []
-      const pgArr = Array.isArray(listaPagos) ? listaPagos : []
+      const pgArr = listaPagos ?? []
       const tArr = Array.isArray(listaTarifas) ? listaTarifas : []
 
       setItems(fArr)
       setPredios(pArr)
       setUsuarios(uArr)
       setPagos(pgArr)
+      setSaldosDisponibles(listaPagos !== null)
+      setError('')
       setTarifas(tArr)
       hidratarCatalogos(pArr, uArr)
     } catch (e) {
       setError(e.message)
+      setSaldosDisponibles(false)
     } finally {
       setLoading(false)
     }
@@ -160,26 +180,28 @@ function FacturasPage() {
             listarFacturas(),
             listarPredios(),
             listarUsuarios().catch(() => []),
-            listarPagos().catch(() => []),
+            consultarPagos(),
             listarTarifas().catch(() => []),
           ])
         if (active) {
           const fArr = Array.isArray(facturas) ? facturas : []
           const pArr = Array.isArray(listaPredios) ? listaPredios : []
           const uArr = Array.isArray(listaUsuarios) ? listaUsuarios : []
-          const pgArr = Array.isArray(listaPagos) ? listaPagos : []
+          const pgArr = listaPagos ?? []
           const tArr = Array.isArray(listaTarifas) ? listaTarifas : []
 
           setItems(fArr)
           setPredios(pArr)
           setUsuarios(uArr)
           setPagos(pgArr)
+          setSaldosDisponibles(listaPagos !== null)
           setTarifas(tArr)
           hidratarCatalogos(pArr, uArr)
         }
       } catch (e) {
         if (active) {
           setError(e.message)
+          setSaldosDisponibles(false)
         }
       } finally {
         if (active) {
@@ -195,15 +217,19 @@ function FacturasPage() {
     }
   }, [])
 
+  const facturasConSaldo = useMemo(
+    () => (saldosDisponibles ? agregarSaldosAFacturas(items, pagos) : items),
+    [items, pagos, saldosDisponibles],
+  )
+
   const carteraAgrupada = useMemo(
     () =>
       agruparCarteraPorSuscriptor({
-        facturas: items,
+        facturas: saldosDisponibles ? facturasConSaldo : [],
         usuariosMap,
         prediosMap,
-        pagos,
       }),
-    [items, usuariosMap, prediosMap, pagos],
+    [facturasConSaldo, saldosDisponibles, usuariosMap, prediosMap],
   )
 
   const carteraFiltrada = useMemo(() => {
@@ -241,8 +267,8 @@ function FacturasPage() {
   }, [carteraAgrupada, historialWa])
 
   const shown = useMemo(
-    () => items.filter((x) => !filter || x.estado === filter),
-    [items, filter],
+    () => facturasConSaldo.filter((x) => !filter || x.estado === filter),
+    [facturasConSaldo, filter],
   )
 
   const selectedPredioFactura = useMemo(
@@ -406,13 +432,8 @@ function FacturasPage() {
       ? suscriptor.celular.replace(/\D/g, '')
       : ''
     const urlPortal = `${window.location.origin}/consulta`
-    const periodo = `${String(factura.mes).padStart(2, '0')}/${factura.anio}`
-
     const texto = encodeURIComponent(
-      `Hola *${factura.nombrePropietario}*, cordial saludo de la Junta del *Acueducto Vereda El Tablazo*.\n\n` +
-        `Le recordamos que su factura del periodo *${periodo}* (Predio ${factura.codigoPredio}) por valor de *${money(factura.valorFactura)}* se encuentra en estado *${factura.estado}* (vencimiento: ${factura.fechaVencimiento}).\n\n` +
-        `Puede consultar su estado de cuenta y descargar su factura en PDF aquí:\n${urlPortal}\n\n` +
-        `¡Muchas gracias por su puntualidad!`,
+      construirMensajeCobroFactura(factura, { urlPortal }),
     )
 
     if (celularRaw.length >= 10) {
@@ -547,8 +568,8 @@ function FacturasPage() {
     setPayBalance(null)
     setPayModalResult(null)
     setPayForm({
-      valorPagado: factura.saldoPendiente ?? factura.valorFactura ?? '',
-      fechaPago: new Date().toISOString().slice(0, 10),
+      valorPagado: factura.saldoPendiente ?? '',
+      fechaPago: fechaHoyColombia(),
       metodoPago: 'EFECTIVO',
       observacion: '',
     })
@@ -560,7 +581,7 @@ function FacturasPage() {
         setPayForm((prev) => ({ ...prev, valorPagado: balance }))
       }
     } catch {
-      setPayBalance(factura.saldoPendiente ?? factura.valorFactura)
+      setPayBalance(factura.saldoPendiente ?? 'NO_DISPONIBLE')
     }
   }
 
@@ -683,6 +704,18 @@ function FacturasPage() {
       {error && (
         <div className="entity-feedback entity-feedback--error">{error}</div>
       )}
+      {!saldosDisponibles && !loading && (
+        <div className="entity-feedback entity-feedback--error" role="alert">
+          <p style={{ margin: '0 0 0.75rem' }}>{MENSAJE_SIN_SALDOS}</p>
+          <button
+            className="admin-button admin-button--secondary"
+            type="button"
+            onClick={() => cargarDatos(true)}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
 
       <div
         style={{
@@ -713,7 +746,7 @@ function FacturasPage() {
                 activeTab === 'cartera' ? '#ffffff' : 'var(--theme-text-strong)',
             }}
           >
-            {`Cobro y Consignación por Suscriptor (${carteraAgrupada.length})`}
+            {`Cobro y Consignación por Suscriptor (${saldosDisponibles ? carteraAgrupada.length : '—'})`}
           </button>
 
           <button
@@ -745,6 +778,7 @@ function FacturasPage() {
           <button
             type="button"
             onClick={handleExportarCsv}
+            disabled={loading || !saldosDisponibles}
             style={{
               padding: '0.7rem 1rem',
               borderRadius: 'var(--radius-small)',
@@ -785,16 +819,22 @@ function FacturasPage() {
           <div className="entity-kpis">
             <article className="entity-kpi">
               <span>Suscriptores con saldo pendiente</span>
-              <strong>{kpisCartera.suscriptoresConSaldo}</strong>
+              <strong>
+                {saldosDisponibles ? kpisCartera.suscriptoresConSaldo : 'No disponible'}
+              </strong>
             </article>
             <article className="entity-kpi">
               <span>Cartera total acumulada</span>
-              <strong>{money(kpisCartera.totalAdeudado)}</strong>
+              <strong>
+                {saldosDisponibles ? money(kpisCartera.totalAdeudado) : 'No disponible'}
+              </strong>
             </article>
             <article className="entity-kpi">
               <span>Contactados por WhatsApp</span>
               <strong>
-                {kpisCartera.contactadosCount} / {kpisCartera.suscriptoresConSaldo}
+                {saldosDisponibles
+                  ? `${kpisCartera.contactadosCount} / ${kpisCartera.suscriptoresConSaldo}`
+                  : 'No disponible'}
               </strong>
             </article>
           </div>
@@ -859,6 +899,10 @@ function FacturasPage() {
             {loading ? (
               <div className="entity-state">
                 Consolidando cartera por suscriptor...
+              </div>
+            ) : !saldosDisponibles ? (
+              <div className="entity-state">
+                Cartera no disponible: faltan los pagos registrados.
               </div>
             ) : carteraFiltrada.length === 0 ? (
               <div className="entity-state">
@@ -1081,6 +1125,7 @@ function FacturasPage() {
                             <button
                               type="button"
                               onClick={() => handleDescargarPdf(x)}
+                              disabled={!saldosDisponibles}
                               style={{
                                 backgroundColor: '#0033A0',
                                 color: '#ffffff',
@@ -1094,6 +1139,7 @@ function FacturasPage() {
                               <button
                                 type="button"
                                 onClick={() => enviarCobroWhatsApp(x)}
+                                disabled={!saldosDisponibles}
                                 style={{
                                   backgroundColor: '#16a34a',
                                   color: '#ffffff',
@@ -1515,7 +1561,11 @@ function FacturasPage() {
             </p>
             <p style={{ margin: 0 }}>
               <strong>Saldo pendiente:</strong>{' '}
-              {payBalance === null ? 'Consultando...' : money(payBalance)}
+              {payBalance === null
+                ? 'Consultando...'
+                : payBalance === 'NO_DISPONIBLE'
+                  ? 'No disponible'
+                  : money(payBalance)}
             </p>
           </div>
 
@@ -1600,6 +1650,7 @@ function FacturasPage() {
               <button
                 className="admin-button admin-button--primary"
                 onClick={() => handleDescargarPdf(detail)}
+                disabled={!saldosDisponibles}
                 type="button"
               >
                 Descargar Factura PDF

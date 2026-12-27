@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import AdminModal from '../AdminModal/AdminModal.jsx'
 import { registrarPagoConsolidado } from '../../services/pagoService.js'
+import { fechaHoyColombia } from '../../utils/fechaUtils.js'
 import {
   formatPeriodo,
   moneyFormat,
@@ -28,7 +29,7 @@ function PagoConsolidadoModal({
   const [codigoPredio, setCodigoPredio] = useState('')
   const [valorTotalPagado, setValorTotalPagado] = useState('')
   const [fechaPago, setFechaPago] = useState(
-    new Date().toISOString().slice(0, 10),
+    fechaHoyColombia(),
   )
   const [metodoPago, setMetodoPago] = useState('NEQUI')
   const [observacion, setObservacion] = useState('')
@@ -49,7 +50,7 @@ function PagoConsolidadoModal({
     if (!isOpen) return
     setError('')
     setCodigoPredio('')
-    setFechaPago(new Date().toISOString().slice(0, 10))
+    setFechaPago(fechaHoyColombia())
     setMetodoPago('NEQUI')
     setObservacion('')
 

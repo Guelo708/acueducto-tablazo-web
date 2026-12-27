@@ -3,6 +3,8 @@
  * Acueducto Vereda El Tablazo · NIT 811.022.038-6
  */
 
+import { fechaHoyColombia } from './fechaUtils.js'
+
 export const NEQUI_OFICIAL = '310 530 1220'
 export const BANCOLOMBIA_OFICIAL = '10172699002'
 export const NIT_OFICIAL = '811.022.038-6'
@@ -236,12 +238,7 @@ export function limpiarHistorialWhatsApp() {
   }
 }
 
-export function agruparCarteraPorSuscriptor({
-  facturas = [],
-  usuariosMap = {},
-  prediosMap = {},
-  pagos = [],
-}) {
+function sumarPagosPorFactura(pagos) {
   const pagadoPorFactura = {}
   if (Array.isArray(pagos)) {
     pagos.forEach((p) => {
@@ -252,6 +249,46 @@ export function agruparCarteraPorSuscriptor({
       }
     })
   }
+  return pagadoPorFactura
+}
+
+/** La API de facturas no envía el saldo: se calcula con los pagos registrados. */
+export function agregarSaldosAFacturas(facturas = [], pagos = []) {
+  const pagadoPorFactura = sumarPagosPorFactura(pagos)
+  return facturas.map((f) => {
+    const totalAbonado = pagadoPorFactura[f.id] || 0
+    return {
+      ...f,
+      totalAbonado,
+      saldoPendiente:
+        f.estado === 'PAGADA'
+          ? 0
+          : Math.max(0, Number(f.valorFactura || 0) - totalAbonado),
+    }
+  })
+}
+
+export function construirMensajeCobroFactura(factura, { urlPortal }) {
+  const detalleAbonos =
+    factura.totalAbonado > 0
+      ? ` (valor total ${moneyFormat(factura.valorFactura)}, abonos por ${moneyFormat(factura.totalAbonado)})`
+      : ''
+
+  return (
+    `Hola *${factura.nombrePropietario}*, cordial saludo de la Junta del *Acueducto Vereda El Tablazo*.\n\n` +
+    `Le recordamos que su factura del periodo *${formatPeriodo(factura.mes, factura.anio)}* (Predio ${factura.codigoPredio}) presenta un saldo pendiente de *${moneyFormat(factura.saldoPendiente)}*${detalleAbonos} y se encuentra en estado *${factura.estado}* (vencimiento: ${factura.fechaVencimiento}).\n\n` +
+    `Puede consultar su estado de cuenta y descargar su factura en PDF aquí:\n${urlPortal}\n\n` +
+    `¡Muchas gracias por su puntualidad!`
+  )
+}
+
+export function agruparCarteraPorSuscriptor({
+  facturas = [],
+  usuariosMap = {},
+  prediosMap = {},
+  pagos = [],
+}) {
+  const pagadoPorFactura = sumarPagosPorFactura(pagos)
 
   const grupos = {}
 
@@ -436,16 +473,21 @@ export function simularDistribucionFifo({
   }
 }
 
-export function exportarContactosWhatsAppVcf(usuarios = [], predios = []) {
+export function agruparCodigosPredioPorCedula(predios = []) {
   const prediosPorCedula = {}
   if (Array.isArray(predios)) {
     predios.forEach((p) => {
-      const ced = String(p.cedulaPropietario || p.usuario?.cedula || '')
+      const ced = String(p.propietario?.cedula || '')
       if (!ced) return
       if (!prediosPorCedula[ced]) prediosPorCedula[ced] = []
       if (p.codigoPredio) prediosPorCedula[ced].push(p.codigoPredio)
     })
   }
+  return prediosPorCedula
+}
+
+export function exportarContactosWhatsAppVcf(usuarios = [], predios = []) {
+  const prediosPorCedula = agruparCodigosPredioPorCedula(predios)
 
   const tarjetas = []
 
@@ -493,7 +535,7 @@ export function exportarContactosWhatsAppVcf(usuarios = [], predios = []) {
   const blob = new Blob([contenidoVcf], { type: 'text/vcard;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
-  const fecha = new Date().toISOString().slice(0, 10)
+  const fecha = fechaHoyColombia()
   enlace.href = url
   enlace.download = `contactos-whatsapp-acueducto-tablazo-${fecha}.vcf`
   document.body.appendChild(enlace)
@@ -566,7 +608,7 @@ export function exportarCarteraParaEnvioMasivoCsv(grupos = [], plantilla = null)
   const blob = new Blob([contenidoCsv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
-  const fecha = new Date().toISOString().slice(0, 10)
+  const fecha = fechaHoyColombia()
   enlace.href = url
   enlace.download = `cartera-cobro-whatsapp-acueducto-tablazo-${fecha}.csv`
   document.body.appendChild(enlace)

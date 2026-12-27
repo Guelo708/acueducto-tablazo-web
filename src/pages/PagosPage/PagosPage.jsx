@@ -12,6 +12,7 @@ import {
   registrarPago,
   saldoFactura,
 } from '../../services/pagoService.js'
+import { fechaHoyColombia } from '../../utils/fechaUtils.js'
 import {
   abrirWhatsAppCobroConsolidado,
   agruparCarteraPorSuscriptor,
@@ -55,7 +56,7 @@ function PagosPage() {
   const [form, setForm] = useState({
     facturaId: '',
     valorPagado: '',
-    fechaPago: new Date().toISOString().slice(0, 10),
+    fechaPago: fechaHoyColombia(),
     metodoPago: 'EFECTIVO',
     observacion: '',
   })
