@@ -9,3 +9,23 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
+
+.predios-date-input {
+  max-width: 320px;
+}
+
+:root[data-theme="dark"] .predios-date-input {
+  color-scheme: dark;
+}
+
+.predios-hint {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--theme-text-muted);
+  line-height: 1.4;
+}
+
+.predios-date-muted {
+  color: var(--theme-text-muted);
+  font-size: 0.88rem;
+}

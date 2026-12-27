@@ -63,9 +63,78 @@ function normalizarFechaIso(value) {
   return match ? match[1] : ''
 }
 
+export function extraerPeriodoDesdeFechaIso(value) {
+  const fechaIso = normalizarFechaIso(value)
+  if (!fechaIso) return null
+
+  const [, anioStr, mesStr] = fechaIso.match(/^(\d{4})-(\d{2})-(\d{2})$/) || []
+  const anio = Number(anioStr)
+  const mes = Number(mesStr)
+
+  if (!Number.isInteger(anio) || anio <= 0 || !Number.isInteger(mes) || mes < 1 || mes > 12) {
+    return null
+  }
+
+  return { anio, mes, fechaIso }
+}
+
+/**
+ * Resuelve el mes/año de inicio de facturación de un predio usando
+ * fechaInicioFacturacion y, como respaldo, fechaCreacion (igual que el backend).
+ */
+export function obtenerInicioFacturacionPredio(predio) {
+  if (!predio) return null
+
+  const desdeCampo = extraerPeriodoDesdeFechaIso(predio.fechaInicioFacturacion)
+  if (desdeCampo) {
+    return { ...desdeCampo, origen: 'fechaInicioFacturacion' }
+  }
+
+  const desdeCreacion = extraerPeriodoDesdeFechaIso(predio.fechaCreacion)
+  if (desdeCreacion) {
+    return { ...desdeCreacion, origen: 'fechaCreacion' }
+  }
+
+  return null
+}
+
+export function esPeriodoAnteriorAlInicioFacturacion(inicioFacturacion, mes, anio) {
+  if (!inicioFacturacion) return false
+  return toPeriodoIndex(mes, anio) < toPeriodoIndex(inicioFacturacion.mes, inicioFacturacion.anio)
+}
+
 export function formatPeriodoCorto(mes, anio) {
   const nombreMes = NOMBRES_MESES_CORTOS[Number(mes) - 1] || String(mes)
   return `${nombreMes} ${anio}`
+}
+
+export function formatPeriodoLargo(mes, anio) {
+  const nombreMes = NOMBRES_MESES[Number(mes) - 1] || String(mes)
+  return `${nombreMes} ${anio}`
+}
+
+export function formatInicioFacturacionPredio(
+  predio,
+  { corto = false, incluirIso = false } = {},
+) {
+  const inicio = obtenerInicioFacturacionPredio(predio)
+  if (!inicio) return 'No registrado'
+
+  const periodoTexto = corto
+    ? formatPeriodoCorto(inicio.mes, inicio.anio)
+    : formatPeriodoLargo(inicio.mes, inicio.anio)
+
+  if (inicio.origen === 'fechaCreacion') {
+    return corto
+      ? `${periodoTexto} (creación)`
+      : `${periodoTexto} (según fecha de creación)`
+  }
+
+  if (incluirIso) {
+    return `${periodoTexto} (${inicio.fechaIso})`
+  }
+
+  return periodoTexto
 }
 
 export function validarRangoPeriodos(mesInicio, anioInicio, mesFin, anioFin) {
@@ -249,6 +318,7 @@ export function construirPlanFacturacionRango({
 
   const items = []
   let yaFacturados = 0
+  let anterioresAlInicio = 0
   let pendientes = 0
   let sinTarifa = 0
   let valorEstimadoTotal = 0
@@ -257,6 +327,7 @@ export function construirPlanFacturacionRango({
     if (!predio) continue
     const codigoNorm = normalizarCodigoPredio(predio.codigoPredio)
     const tipoPredioId = predio.tipoPredio?.id ?? predio.tipoPredioId ?? null
+    const inicioFacturacion = obtenerInicioFacturacionPredio(predio)
 
     for (const periodo of periodos) {
       const pKey = clavePeriodo(periodo.mes, periodo.anio)
@@ -266,6 +337,9 @@ export function construirPlanFacturacionRango({
         null
 
       const yaFacturado = Boolean(existente)
+      const antesDeInicio =
+        !yaFacturado &&
+        esPeriodoAnteriorAlInicioFacturacion(inicioFacturacion, periodo.mes, periodo.anio)
       const tarifa = buscarTarifaParaPeriodo(
         tarifas,
         tipoPredioId,
@@ -277,6 +351,8 @@ export function construirPlanFacturacionRango({
 
       if (yaFacturado) {
         yaFacturados += 1
+      } else if (antesDeInicio) {
+        anterioresAlInicio += 1
       } else {
         pendientes += 1
         if (tieneTarifa) {
@@ -297,6 +373,15 @@ export function construirPlanFacturacionRango({
         mes: periodo.mes,
         anio: periodo.anio,
         yaFacturado,
+        antesDeInicio,
+        inicioFacturacion: inicioFacturacion
+          ? {
+              mes: inicioFacturacion.mes,
+              anio: inicioFacturacion.anio,
+              fechaIso: inicioFacturacion.fechaIso,
+              origen: inicioFacturacion.origen,
+            }
+          : null,
         estadoExistente: existente?.estado || null,
         valorExistente:
           existente?.valorFactura != null ? Number(existente.valorFactura) : null,
@@ -311,6 +396,7 @@ export function construirPlanFacturacionRango({
     resumen: {
       totalSlots: items.length,
       yaFacturados,
+      anterioresAlInicio,
       pendientes,
       sinTarifa,
       valorEstimadoTotal,

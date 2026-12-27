@@ -24,6 +24,11 @@ import {
   descargarFacturaPdf,
 } from '../../utils/facturaPdfGenerator.js'
 import {
+  esPeriodoAnteriorAlInicioFacturacion,
+  formatInicioFacturacionPredio,
+  obtenerInicioFacturacionPredio,
+} from '../../utils/facturacionMasivaUtils.js'
+import {
   PLANTILLAS_PREDEFINIDAS,
   abrirWhatsAppCobroConsolidado,
   agruparCarteraPorSuscriptor,
@@ -239,6 +244,28 @@ function FacturasPage() {
     () => items.filter((x) => !filter || x.estado === filter),
     [items, filter],
   )
+
+  const selectedPredioFactura = useMemo(
+    () => predios.find((p) => String(p.id) === String(form.predioId)) || null,
+    [predios, form.predioId],
+  )
+
+  const inicioFacturacionPredioSeleccionado = useMemo(
+    () => obtenerInicioFacturacionPredio(selectedPredioFactura),
+    [selectedPredioFactura],
+  )
+
+  const periodoAnteriorAlInicioSeleccionado = useMemo(() => {
+    if (!inicioFacturacionPredioSeleccionado) return false
+    const mesNum = Number(form.mes)
+    const anioNum = Number(form.anio)
+    if (!Number.isInteger(mesNum) || !Number.isInteger(anioNum)) return false
+    return esPeriodoAnteriorAlInicioFacturacion(
+      inicioFacturacionPredioSeleccionado,
+      mesNum,
+      anioNum,
+    )
+  }, [inicioFacturacionPredioSeleccionado, form.mes, form.anio])
 
   function handleCambiarPlantilla(nuevaKey) {
     setPlantillaKey(nuevaKey)
@@ -1309,7 +1336,10 @@ function FacturasPage() {
                   className="admin-button admin-button--primary"
                   type="submit"
                   form="factura-form"
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    (modal === 'single' && periodoAnteriorAlInicioSeleccionado)
+                  }
                 >
                   {busy ? 'Generando...' : 'Generar'}
                 </button>
@@ -1353,6 +1383,22 @@ function FacturasPage() {
                         </option>
                       ))}
                     </select>
+                    {selectedPredioFactura && inicioFacturacionPredioSeleccionado && (
+                      <span
+                        role="status"
+                        style={{
+                          fontSize: '0.82rem',
+                          fontWeight: 500,
+                          color: periodoAnteriorAlInicioSeleccionado
+                            ? 'var(--color-danger, #b42318)'
+                            : 'var(--theme-text-muted)',
+                        }}
+                      >
+                        {periodoAnteriorAlInicioSeleccionado
+                          ? `Este predio inicia facturación en ${formatInicioFacturacionPredio(selectedPredioFactura)}. Elige ese periodo o uno posterior.`
+                          : `Inicio de facturación: ${formatInicioFacturacionPredio(selectedPredioFactura)}.`}
+                      </span>
+                    )}
                   </label>
                 )}
                 <label className="admin-form__field">

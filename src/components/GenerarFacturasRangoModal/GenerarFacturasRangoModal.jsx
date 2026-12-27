@@ -5,9 +5,11 @@ import {
   NOMBRES_MESES,
   construirPlanFacturacionRango,
   filtrarPrediosPorAlcance,
+  formatInicioFacturacionPredio,
   formatPeriodoCorto,
   generarListaPeriodos,
   obtenerAtajosRango,
+  obtenerInicioFacturacionPredio,
   resumirResultadosLote,
   validarRangoPeriodos,
 } from '../../utils/facturacionMasivaUtils.js'
@@ -124,7 +126,10 @@ function GenerarFacturasRangoModal({
   const itemsSeleccionados = useMemo(
     () =>
       planActivo.items.filter(
-        (item) => !item.yaFacturado && !deseleccionados.has(item.key),
+        (item) =>
+          !item.yaFacturado &&
+          !item.antesDeInicio &&
+          !deseleccionados.has(item.key),
       ),
     [planActivo.items, deseleccionados],
   )
@@ -148,7 +153,9 @@ function GenerarFacturasRangoModal({
 
   const filasVisibles = useMemo(() => {
     if (!ocultarFacturados) return planActivo.items
-    return planActivo.items.filter((item) => !item.yaFacturado)
+    return planActivo.items.filter(
+      (item) => !item.yaFacturado && !item.antesDeInicio,
+    )
   }, [planActivo.items, ocultarFacturados])
 
   const itemsFallidos = useMemo(() => {
@@ -195,7 +202,7 @@ function GenerarFacturasRangoModal({
     if (busy || mostrandoResultados) return
     const todos = new Set()
     planActivo.items.forEach((item) => {
-      if (!item.yaFacturado) todos.add(item.key)
+      if (!item.yaFacturado && !item.antesDeInicio) todos.add(item.key)
     })
     setDeseleccionados(todos)
   }
@@ -246,7 +253,10 @@ function GenerarFacturasRangoModal({
     }
 
     const omitidas = snapshotBase.items.filter(
-      (item) => item.yaFacturado || deseleccionados.has(item.key),
+      (item) =>
+        item.yaFacturado ||
+        item.antesDeInicio ||
+        deseleccionados.has(item.key),
     ).length
     const resumenFinal = resumirResultadosLote(acumulado, omitidas)
 
@@ -308,6 +318,19 @@ function GenerarFacturasRangoModal({
       return (
         <span className="rango-modal__badge rango-modal__badge--skip">
           Ya facturado{item.estadoExistente ? ` (${item.estadoExistente})` : ''}
+        </span>
+      )
+    }
+    if (item.antesDeInicio) {
+      const inicioTexto = item.inicioFacturacion
+        ? formatPeriodoCorto(
+            item.inicioFacturacion.mes,
+            item.inicioFacturacion.anio,
+          )
+        : 'inicio'
+      return (
+        <span className="rango-modal__badge rango-modal__badge--skip">
+          {`Antes de inicio (${inicioTexto})`}
         </span>
       )
     }
@@ -503,12 +526,18 @@ function GenerarFacturasRangoModal({
 
           {prediosSeleccionados.length > 0 && (
             <div className="rango-modal__chips">
-              {prediosSeleccionados.map((p) => (
-                <span key={p.id} className="rango-modal__chip">
-                  <strong>{p.codigoPredio}</strong> · {p.nombrePredio}
-                  {p.tipoPredio?.nombre ? ` (${p.tipoPredio.nombre})` : ''}
-                </span>
-              ))}
+              {prediosSeleccionados.map((p) => {
+                const inicio = obtenerInicioFacturacionPredio(p)
+                return (
+                  <span key={p.id} className="rango-modal__chip">
+                    <strong>{p.codigoPredio}</strong> · {p.nombrePredio}
+                    {p.tipoPredio?.nombre ? ` (${p.tipoPredio.nombre})` : ''}
+                    {inicio
+                      ? ` · Factura desde ${formatInicioFacturacionPredio(p, { corto: true })}`
+                      : ''}
+                  </span>
+                )
+              })}
             </div>
           )}
         </div>
@@ -648,21 +677,24 @@ function GenerarFacturasRangoModal({
           <div className="rango-modal__stack">
             <div className="rango-modal__kpis">
               <article className="rango-modal__kpi rango-modal__kpi--accent">
-                <span>Facturas por generar</span>
-                <strong>{mostrandoResultados ? planActivo.resumen.pendientes : resumenSeleccion.cantidad}</strong>
+                <span>{mostrandoResultados ? 'Facturas del lote' : 'Facturas por generar'}</span>
+                <strong>{resumenSeleccion.cantidad}</strong>
               </article>
               <article className="rango-modal__kpi">
-                <span>Ya facturadas (omitidas)</span>
-                <strong>{planActivo.resumen.yaFacturados}</strong>
+                <span>
+                  {planActivo.resumen.anterioresAlInicio > 0
+                    ? 'Omitidas (facturadas / previas)'
+                    : 'Ya facturadas (omitidas)'}
+                </span>
+                <strong>
+                  {planActivo.resumen.yaFacturados +
+                    (planActivo.resumen.anterioresAlInicio || 0)}
+                </strong>
               </article>
               <article className="rango-modal__kpi">
                 <span>Total estimado</span>
                 <strong>
-                  {moneyFormat(
-                    mostrandoResultados
-                      ? planActivo.resumen.valorEstimadoTotal
-                      : resumenSeleccion.valorEstimado,
-                  )}
+                  {moneyFormat(resumenSeleccion.valorEstimado)}
                 </strong>
               </article>
             </div>
@@ -703,14 +735,17 @@ function GenerarFacturasRangoModal({
                     </button>
                   </>
                 )}
-                {planActivo.resumen.yaFacturados > 0 && (
+                {(planActivo.resumen.yaFacturados > 0 ||
+                  planActivo.resumen.anterioresAlInicio > 0) && (
                   <label className="rango-modal__toggle">
                     <input
                       type="checkbox"
                       checked={ocultarFacturados}
                       onChange={(e) => setOcultarFacturados(e.target.checked)}
                     />
-                    Ocultar ya facturados
+                    {planActivo.resumen.anterioresAlInicio > 0
+                      ? 'Ocultar omitidos'
+                      : 'Ocultar ya facturados'}
                   </label>
                 )}
               </div>
@@ -719,7 +754,10 @@ function GenerarFacturasRangoModal({
             <div className="rango-modal__table-wrap">
               {filasVisibles.length === 0 ? (
                 <div className="rango-modal__empty">
-                  Todos los periodos del rango seleccionado ya cuentan con factura.
+                  {planActivo.resumen.anterioresAlInicio > 0 &&
+                  planActivo.resumen.yaFacturados === 0
+                    ? 'Los periodos del rango seleccionado son anteriores al inicio de facturación del predio.'
+                    : 'Todos los periodos disponibles del rango seleccionado ya fueron omitidos o facturados.'}
                 </div>
               ) : (
                 <table className="entity-table">
@@ -735,13 +773,16 @@ function GenerarFacturasRangoModal({
                   <tbody>
                     {filasVisibles.map((item) => {
                       const res = resultados[item.key]
-                      const checked = !item.yaFacturado && !deseleccionados.has(item.key)
+                      const noFacturable =
+                        item.yaFacturado || item.antesDeInicio
+                      const checked =
+                        !noFacturable && !deseleccionados.has(item.key)
                       const rowClass =
                         res?.status === 'ok'
                           ? 'rango-modal__row--ok'
                           : res?.status === 'error'
                             ? 'rango-modal__row--error'
-                            : item.yaFacturado || !checked
+                            : noFacturable || !checked
                               ? 'rango-modal__row--muted'
                               : ''
 
@@ -751,7 +792,9 @@ function GenerarFacturasRangoModal({
                             <input
                               type="checkbox"
                               checked={checked}
-                              disabled={item.yaFacturado || busy || mostrandoResultados}
+                              disabled={
+                                noFacturable || busy || mostrandoResultados
+                              }
                               onChange={() => toggleItem(item.key)}
                               aria-label={`Incluir ${item.codigoPredio} ${formatPeriodo(item.mes, item.anio)}`}
                             />
@@ -771,9 +814,11 @@ function GenerarFacturasRangoModal({
                           <td>
                             {item.yaFacturado && item.valorExistente != null
                               ? moneyFormat(item.valorExistente)
-                              : item.tieneTarifa
-                                ? moneyFormat(item.tarifaValor)
-                                : 'Sin tarifa'}
+                              : item.antesDeInicio
+                                ? 'No aplica'
+                                : item.tieneTarifa
+                                  ? moneyFormat(item.tarifaValor)
+                                  : 'Sin tarifa'}
                           </td>
                           <td>{renderEstadoCelda(item)}</td>
                         </tr>

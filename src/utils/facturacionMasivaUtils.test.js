@@ -4,9 +4,13 @@ import {
   MAX_PERIODOS_RANGO,
   buscarTarifaParaPeriodo,
   construirPlanFacturacionRango,
+  esPeriodoAnteriorAlInicioFacturacion,
+  extraerPeriodoDesdeFechaIso,
   filtrarPrediosPorAlcance,
+  formatInicioFacturacionPredio,
   generarListaPeriodos,
   obtenerAtajosRango,
+  obtenerInicioFacturacionPredio,
   resumirResultadosLote,
   validarRangoPeriodos,
 } from './facturacionMasivaUtils.js'
@@ -148,4 +152,87 @@ test('filtra predios por alcance individual o por suscriptor y resume resultados
   assert.equal(resumen.fallidas, 1)
   assert.equal(resumen.omitidas, 4)
   assert.equal(resumen.errores[0].message, 'Sin tarifa vigente')
+})
+
+test('resuelve fechaInicioFacturacion y respaldo fechaCreacion sin desfase de zona horaria', () => {
+  assert.deepEqual(extraerPeriodoDesdeFechaIso('2026-01-01'), {
+    anio: 2026,
+    mes: 1,
+    fechaIso: '2026-01-01',
+  })
+  assert.deepEqual(extraerPeriodoDesdeFechaIso('2026-10-18T09:30:00'), {
+    anio: 2026,
+    mes: 10,
+    fechaIso: '2026-10-18',
+  })
+  assert.equal(extraerPeriodoDesdeFechaIso(''), null)
+
+  const predioConFecha = {
+    fechaInicioFacturacion: '2026-08-01',
+    fechaCreacion: '2026-01-15T10:00:00',
+  }
+  const inicioExplicito = obtenerInicioFacturacionPredio(predioConFecha)
+  assert.equal(inicioExplicito.mes, 8)
+  assert.equal(inicioExplicito.anio, 2026)
+  assert.equal(inicioExplicito.origen, 'fechaInicioFacturacion')
+  assert.equal(
+    formatInicioFacturacionPredio(predioConFecha, { incluirIso: true }),
+    'Agosto 2026 (2026-08-01)',
+  )
+
+  const predioLegacy = {
+    fechaInicioFacturacion: null,
+    fechaCreacion: '2026-10-18T09:30:00',
+  }
+  const inicioLegacy = obtenerInicioFacturacionPredio(predioLegacy)
+  assert.equal(inicioLegacy.mes, 10)
+  assert.equal(inicioLegacy.anio, 2026)
+  assert.equal(inicioLegacy.origen, 'fechaCreacion')
+  assert.equal(
+    formatInicioFacturacionPredio(predioLegacy, { corto: true }),
+    'Oct 2026 (creación)',
+  )
+
+  assert.equal(esPeriodoAnteriorAlInicioFacturacion(inicioExplicito, 7, 2026), true)
+  assert.equal(esPeriodoAnteriorAlInicioFacturacion(inicioExplicito, 8, 2026), false)
+})
+
+test('omite periodos anteriores a fechaInicioFacturacion en el plan de facturacion masiva', () => {
+  const prediosSeleccionados = [
+    {
+      id: 1,
+      codigoPredio: 'AP-0001',
+      nombrePredio: 'La Esperanza',
+      tipoPredio: { id: 10, nombre: 'Residencial' },
+      fechaInicioFacturacion: '2026-10-01',
+    },
+  ]
+  const periodos = generarListaPeriodos(8, 2026, 12, 2026)
+  const facturasExistentes = [
+    { id: 1, predioId: 1, mes: 10, anio: 2026, estado: 'PAGADA', valorFactura: 15000 },
+  ]
+  const tarifas = [
+    { id: 2, tipoPredio: { id: 10 }, valor: 15000, fechaInicio: '2026-01-01', fechaFin: null },
+  ]
+
+  const plan = construirPlanFacturacionRango({
+    prediosSeleccionados,
+    periodos,
+    facturasExistentes,
+    tarifas,
+  })
+
+  assert.equal(plan.resumen.totalSlots, 5)
+  assert.equal(plan.resumen.anterioresAlInicio, 2)
+  assert.equal(plan.resumen.yaFacturados, 1)
+  assert.equal(plan.resumen.pendientes, 2)
+  assert.equal(plan.resumen.valorEstimadoTotal, 30000)
+
+  const sep = plan.items.find((i) => i.mes === 9 && i.anio === 2026)
+  assert.equal(sep.antesDeInicio, true)
+  assert.equal(sep.yaFacturado, false)
+
+  const nov = plan.items.find((i) => i.mes === 11 && i.anio === 2026)
+  assert.equal(nov.antesDeInicio, false)
+  assert.equal(nov.yaFacturado, false)
 })

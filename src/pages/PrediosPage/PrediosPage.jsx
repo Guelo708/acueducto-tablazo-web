@@ -10,6 +10,10 @@ import {
   listarPredios,
   registrarPredio,
 } from '../../services/predioService.js'
+import {
+  extraerPeriodoDesdeFechaIso,
+  formatInicioFacturacionPredio,
+} from '../../utils/facturacionMasivaUtils.js'
 import '../../components/EntityManager/EntityManager.css'
 import './PrediosPage.css'
 
@@ -23,6 +27,7 @@ const empty = {
   corregimiento: '',
   municipio: '',
   observaciones: '',
+  fechaInicioFacturacion: '',
 }
 
 function PrediosPage() {
@@ -86,6 +91,8 @@ function PrediosPage() {
   )
 
   function open(item = null) {
+    setError('')
+    setFeedback('')
     setEditing(item || {})
     setForm(
       item
@@ -99,20 +106,31 @@ function PrediosPage() {
             corregimiento: item.corregimiento ?? '',
             municipio: item.municipio ?? '',
             observaciones: item.observaciones ?? '',
+            fechaInicioFacturacion:
+              extraerPeriodoDesdeFechaIso(item.fechaInicioFacturacion)
+                ?.fechaIso ?? '',
           }
         : empty,
     )
+  }
+
+  function closeEditor() {
+    if (busy) return
+    setEditing(null)
+    setError('')
   }
 
   async function submit(e) {
     e.preventDefault()
     try {
       setBusy(true)
+      setError('')
       const payload = {
         ...form,
         propietarioId: Number(form.propietarioId),
         sectorId: Number(form.sectorId),
         tipoPredioId: Number(form.tipoPredioId),
+        fechaInicioFacturacion: form.fechaInicioFacturacion || null,
       }
       const saved = editing.id
         ? await actualizarPredio(editing.id, payload)
@@ -170,7 +188,7 @@ function PrediosPage() {
           {feedback}
         </div>
       )}
-      {error && (
+      {error && !editing && !deleting && (
         <div className="entity-feedback entity-feedback--error">{error}</div>
       )}
 
@@ -198,6 +216,7 @@ function PrediosPage() {
                   <th>Propietario</th>
                   <th>Sector</th>
                   <th>Tipo</th>
+                  <th>Inicio facturación</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
@@ -211,6 +230,17 @@ function PrediosPage() {
                     <td>{x.propietario?.nombreCompleto}</td>
                     <td>{x.sector?.nombre}</td>
                     <td>{x.tipoPredio?.nombre}</td>
+                    <td>
+                      {x.fechaInicioFacturacion ? (
+                        <span title={x.fechaInicioFacturacion}>
+                          {formatInicioFacturacionPredio(x, { corto: true })}
+                        </span>
+                      ) : (
+                        <span className="predios-date-muted">
+                          {formatInicioFacturacionPredio(x, { corto: true })}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <div className="entity-actions predios-actions">
                         <button type="button" onClick={() => setDetail(x)}>
@@ -243,13 +273,14 @@ function PrediosPage() {
         <AdminModal
           wide
           title={editing.id ? 'Editar predio' : 'Nuevo predio'}
-          onClose={() => !busy && setEditing(null)}
+          onClose={closeEditor}
           actions={
             <>
               <button
                 className="admin-button admin-button--secondary"
-                onClick={() => setEditing(null)}
+                onClick={closeEditor}
                 type="button"
+                disabled={busy}
               >
                 Cancelar
               </button>
@@ -264,6 +295,15 @@ function PrediosPage() {
             </>
           }
         >
+          {error && (
+            <div
+              className="entity-feedback entity-feedback--error"
+              role="alert"
+              style={{ marginBottom: '1rem' }}
+            >
+              {error}
+            </div>
+          )}
           <form id="predio-form" className="admin-form" onSubmit={submit}>
             <div className="admin-form__grid">
               <label className="admin-form__field">
@@ -349,6 +389,32 @@ function PrediosPage() {
                 />
               </label>
               <label className="admin-form__field admin-form__field--full">
+                Fecha de inicio de facturación
+                <input
+                  name="fechaInicioFacturacion"
+                  type="date"
+                  className="predios-date-input"
+                  required={Boolean(
+                    editing.id && editing.fechaInicioFacturacion,
+                  )}
+                  aria-describedby="predio-inicio-facturacion-help"
+                  value={form.fechaInicioFacturacion}
+                  onChange={(e) =>
+                    field('fechaInicioFacturacion', e.target.value)
+                  }
+                />
+                <span
+                  id="predio-inicio-facturacion-help"
+                  className="predios-hint"
+                >
+                  {editing.id
+                    ? editing.fechaInicioFacturacion
+                      ? 'Se aplicará desde el primer día del mes seleccionado.'
+                      : 'Opcional. Si se deja vacía, la facturación usa la fecha de creación del predio.'
+                    : 'Opcional. Se tomará el primer día del mes seleccionado; si la dejas vacía, iniciará en el mes actual.'}
+                </span>
+              </label>
+              <label className="admin-form__field admin-form__field--full">
                 Observaciones
                 <textarea
                   value={form.observaciones}
@@ -376,6 +442,10 @@ function PrediosPage() {
               ['Vereda', detail.vereda],
               ['Corregimiento', detail.corregimiento],
               ['Municipio', detail.municipio],
+              [
+                'Inicio de facturación',
+                formatInicioFacturacionPredio(detail, { incluirIso: true }),
+              ],
               ['Observaciones', detail.observaciones],
             ].map(([k, v]) => (
               <div key={k}>
@@ -393,7 +463,10 @@ function PrediosPage() {
           message={`Se eliminará ${deleting.codigoPredio}.`}
           busy={busy}
           error={error}
-          onCancel={() => setDeleting(null)}
+          onCancel={() => {
+            setDeleting(null)
+            setError('')
+          }}
           onConfirm={remove}
         />
       )}
