@@ -21,6 +21,8 @@ function GenerarFacturasRangoModal({
   usuarios = [],
   facturas = [],
   tarifas = [],
+  predioInicial = null,
+  rangoInicial = null,
   onClose,
   onSuccess,
 }) {
@@ -35,10 +37,12 @@ function GenerarFacturasRangoModal({
   const [busquedaPredio, setBusquedaPredio] = useState('')
   const [busquedaSuscriptor, setBusquedaSuscriptor] = useState('')
 
-  const [mesInicio, setMesInicio] = useState(1)
-  const [anioInicio, setAnioInicio] = useState(anioActual)
-  const [mesFin, setMesFin] = useState(mesActual)
-  const [anioFin, setAnioFin] = useState(anioActual)
+  const [mesInicio, setMesInicio] = useState(rangoInicial?.mesInicio ?? 1)
+  const [anioInicio, setAnioInicio] = useState(
+    rangoInicial?.anioInicio ?? anioActual,
+  )
+  const [mesFin, setMesFin] = useState(rangoInicial?.mesFin ?? mesActual)
+  const [anioFin, setAnioFin] = useState(rangoInicial?.anioFin ?? anioActual)
 
   const [deseleccionados, setDeseleccionados] = useState(() => new Set())
   const [ocultarFacturados, setOcultarFacturados] = useState(false)
@@ -90,13 +94,15 @@ function GenerarFacturasRangoModal({
 
   const prediosSeleccionados = useMemo(
     () =>
-      filtrarPrediosPorAlcance({
-        predios,
-        scopeType,
-        predioId,
-        propietarioId,
-      }),
-    [predios, scopeType, predioId, propietarioId],
+      predioInicial
+        ? [predioInicial]
+        : filtrarPrediosPorAlcance({
+            predios,
+            scopeType,
+            predioId,
+            propietarioId,
+          }),
+    [predioInicial, predios, scopeType, predioId, propietarioId],
   )
 
   const validacionRango = useMemo(
@@ -122,6 +128,9 @@ function GenerarFacturasRangoModal({
 
   const mostrandoResultados = Boolean(planSnapshot)
   const planActivo = planSnapshot || planVivo
+  // Aquí no se recibe la lista de facturas: cambiar el rango tras generar
+  // volvería a ofrecer las recién creadas.
+  const rangoBloqueado = busy || (Boolean(predioInicial) && mostrandoResultados)
 
   const itemsSeleccionados = useMemo(
     () =>
@@ -347,8 +356,16 @@ function GenerarFacturasRangoModal({
   return (
     <AdminModal
       wide
-      eyebrow="Facturación masiva · Histórico y puesta al día"
-      title="Generar facturas por rango de meses"
+      eyebrow={
+        predioInicial
+          ? 'Predio nuevo · Facturación inicial'
+          : 'Facturación masiva · Histórico y puesta al día'
+      }
+      title={
+        predioInicial
+          ? `Facturar ${predioInicial.codigoPredio} desde su inicio`
+          : 'Generar facturas por rango de meses'
+      }
       onClose={() => !busy && onClose()}
       actions={
         busy ? (
@@ -361,13 +378,15 @@ function GenerarFacturasRangoModal({
           </button>
         ) : mostrandoResultados ? (
           <>
-            <button
-              className="admin-button admin-button--secondary"
-              type="button"
-              onClick={handleNuevaGeneracion}
-            >
-              Nueva generación
-            </button>
+            {!predioInicial && (
+              <button
+                className="admin-button admin-button--secondary"
+                type="button"
+                onClick={handleNuevaGeneracion}
+              >
+                Nueva generación
+              </button>
+            )}
             {itemsFallidos.length > 0 && (
               <button
                 className="admin-button admin-button--secondary"
@@ -392,7 +411,7 @@ function GenerarFacturasRangoModal({
               type="button"
               onClick={onClose}
             >
-              Cancelar
+              {predioInicial ? 'Ahora no' : 'Cancelar'}
             </button>
             <button
               className="admin-button admin-button--primary"
@@ -409,47 +428,57 @@ function GenerarFacturasRangoModal({
       }
     >
       <div className="rango-modal__stack">
-        <div className="rango-modal__scope-tabs" role="tablist" aria-label="Alcance de generación">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeType === 'predio'}
-            disabled={busy}
-            className={`rango-modal__scope-tab${
-              scopeType === 'predio' ? ' rango-modal__scope-tab--active' : ''
-            }`}
-            onClick={() => {
-              limpiarResultados()
-              setScopeType('predio')
-              setDeseleccionados(new Set())
-            }}
-          >
-            <strong>Un predio específico</strong>
-            <span>Ideal para poner al día una sola matrícula o finca.</span>
-          </button>
+        {predioInicial ? (
+          <p style={{ margin: 0 }}>
+            El predio ya quedó guardado. Revisa los meses pendientes desde su
+            inicio de facturación y confirma si quieres generar sus facturas
+            ahora. Los meses cuyo plazo de pago ya pasó se crearán como vencidos.
+          </p>
+        ) : (
+          <div className="rango-modal__scope-tabs" role="tablist" aria-label="Alcance de generación">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scopeType === 'predio'}
+              disabled={busy}
+              className={`rango-modal__scope-tab${
+                scopeType === 'predio' ? ' rango-modal__scope-tab--active' : ''
+              }`}
+              onClick={() => {
+                limpiarResultados()
+                setScopeType('predio')
+                setDeseleccionados(new Set())
+              }}
+            >
+              <strong>Un predio específico</strong>
+              <span>Ideal para poner al día una sola matrícula o finca.</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeType === 'suscriptor'}
-            disabled={busy}
-            className={`rango-modal__scope-tab${
-              scopeType === 'suscriptor' ? ' rango-modal__scope-tab--active' : ''
-            }`}
-            onClick={() => {
-              limpiarResultados()
-              setScopeType('suscriptor')
-              setDeseleccionados(new Set())
-            }}
-          >
-            <strong>Todos los predios de un suscriptor</strong>
-            <span>Genera en un solo lote todos los predios a nombre de una cédula.</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scopeType === 'suscriptor'}
+              disabled={busy}
+              className={`rango-modal__scope-tab${
+                scopeType === 'suscriptor' ? ' rango-modal__scope-tab--active' : ''
+              }`}
+              onClick={() => {
+                limpiarResultados()
+                setScopeType('suscriptor')
+                setDeseleccionados(new Set())
+              }}
+            >
+              <strong>Todos los predios de un suscriptor</strong>
+              <span>Genera en un solo lote todos los predios a nombre de una cédula.</span>
+            </button>
+          </div>
+        )}
 
         <div className="rango-modal__box">
-          <p className="rango-modal__box-title">1. Selecciona el alcance</p>
-          {scopeType === 'predio' ? (
+          <p className="rango-modal__box-title">
+            {predioInicial ? '1. Predio' : '1. Selecciona el alcance'}
+          </p>
+          {predioInicial ? null : scopeType === 'predio' ? (
             <div className="admin-form">
               <div className="admin-form__grid">
                 <label className="admin-form__field">
@@ -549,7 +578,7 @@ function GenerarFacturasRangoModal({
               <label className="admin-form__field">
                 Mes inicial
                 <select
-                  disabled={busy}
+                  disabled={rangoBloqueado}
                   value={mesInicio}
                   onChange={(e) => {
                     limpiarResultados()
@@ -571,7 +600,7 @@ function GenerarFacturasRangoModal({
                   type="number"
                   min="2000"
                   max="2100"
-                  disabled={busy}
+                  disabled={rangoBloqueado}
                   value={anioInicio}
                   onChange={(e) => {
                     limpiarResultados()
@@ -584,7 +613,7 @@ function GenerarFacturasRangoModal({
               <label className="admin-form__field">
                 Mes final
                 <select
-                  disabled={busy}
+                  disabled={rangoBloqueado}
                   value={mesFin}
                   onChange={(e) => {
                     limpiarResultados()
@@ -606,7 +635,7 @@ function GenerarFacturasRangoModal({
                   type="number"
                   min="2000"
                   max="2100"
-                  disabled={busy}
+                  disabled={rangoBloqueado}
                   value={anioFin}
                   onChange={(e) => {
                     limpiarResultados()
@@ -625,7 +654,7 @@ function GenerarFacturasRangoModal({
                 key={atajo.id}
                 type="button"
                 className="rango-modal__preset-btn"
-                disabled={busy}
+                disabled={rangoBloqueado}
                 onClick={() => aplicarAtajo(atajo)}
               >
                 {atajo.label}

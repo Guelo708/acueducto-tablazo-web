@@ -103,6 +103,23 @@ export function esPeriodoAnteriorAlInicioFacturacion(inicioFacturacion, mes, ani
   return toPeriodoIndex(mes, anio) < toPeriodoIndex(inicioFacturacion.mes, inicioFacturacion.anio)
 }
 
+/**
+ * Rango desde el inicio de facturación del predio hasta el mes de hoyIso
+ * (YYYY-MM-DD). Devuelve null si el predio aún no empieza a facturar.
+ */
+export function obtenerRangoDesdeInicio(predio, hoyIso) {
+  const inicio = obtenerInicioFacturacionPredio(predio)
+  const actual = extraerPeriodoDesdeFechaIso(hoyIso)
+  if (!inicio || !actual) return null
+  if (esPeriodoAnteriorAlInicioFacturacion(inicio, actual.mes, actual.anio)) return null
+  return {
+    mesInicio: inicio.mes,
+    anioInicio: inicio.anio,
+    mesFin: actual.mes,
+    anioFin: actual.anio,
+  }
+}
+
 export function formatPeriodoCorto(mes, anio) {
   const nombreMes = NOMBRES_MESES_CORTOS[Number(mes) - 1] || String(mes)
   return `${nombreMes} ${anio}`

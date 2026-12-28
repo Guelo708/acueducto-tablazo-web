@@ -12,6 +12,7 @@ import {
   normalizarGeneracionMensual,
   obtenerAtajosRango,
   obtenerInicioFacturacionPredio,
+  obtenerRangoDesdeInicio,
   resumirResultadosLote,
   validarRangoPeriodos,
 } from './facturacionMasivaUtils.js'
@@ -249,4 +250,22 @@ test('lee la generacion mensual con omitidos y el formato anterior', () => {
     omitidos: [],
   })
   assert.deepEqual(normalizarGeneracionMensual(null), { generadas: [], omitidos: [] })
+})
+
+test('propone facturar desde el inicio del predio hasta el mes actual', () => {
+  const predio = (fechaInicioFacturacion) => ({ fechaInicioFacturacion })
+  assert.deepEqual(obtenerRangoDesdeInicio(predio('2026-09-01'), '2026-12-27'), {
+    mesInicio: 9,
+    anioInicio: 2026,
+    mesFin: 12,
+    anioFin: 2026,
+  })
+  assert.deepEqual(obtenerRangoDesdeInicio(predio('2026-12-01'), '2026-12-01'), {
+    mesInicio: 12,
+    anioInicio: 2026,
+    mesFin: 12,
+    anioFin: 2026,
+  })
+  assert.equal(obtenerRangoDesdeInicio(predio('2027-01-01'), '2026-12-31'), null)
+  assert.equal(obtenerRangoDesdeInicio(predio(null), '2026-12-31'), null)
 })

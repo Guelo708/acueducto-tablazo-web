@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import AdminModal from '../../components/AdminModal/AdminModal.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog.jsx'
+import GenerarFacturasRangoModal from '../../components/GenerarFacturasRangoModal/GenerarFacturasRangoModal.jsx'
 import { listarUsuarios } from '../../services/usuarioService.js'
 import { listarSectores } from '../../services/sectorService.js'
 import { listarTiposPredio } from '../../services/tipoPredioService.js'
@@ -10,9 +11,12 @@ import {
   listarPredios,
   registrarPredio,
 } from '../../services/predioService.js'
+import { listarTarifas } from '../../services/tarifaService.js'
+import { fechaHoyColombia } from '../../utils/fechaUtils.js'
 import {
   extraerPeriodoDesdeFechaIso,
   formatInicioFacturacionPredio,
+  obtenerRangoDesdeInicio,
 } from '../../utils/facturacionMasivaUtils.js'
 import '../../components/EntityManager/EntityManager.css'
 import './PrediosPage.css'
@@ -42,6 +46,7 @@ function PrediosPage() {
   const [editing, setEditing] = useState(null)
   const [detail, setDetail] = useState(null)
   const [deleting, setDeleting] = useState(null)
+  const [facturacionInicial, setFacturacionInicial] = useState(null)
   const [form, setForm] = useState(empty)
   const [busy, setBusy] = useState(false)
 
@@ -120,6 +125,29 @@ function PrediosPage() {
     setError('')
   }
 
+  // El predio ya quedó creado: un fallo aquí no debe parecer un error al guardarlo.
+  async function ofrecerFacturacionInicial(predio) {
+    const rango = obtenerRangoDesdeInicio(predio, fechaHoyColombia())
+    if (!rango) {
+      setFeedback(
+        `Predio guardado correctamente. Empezará a facturarse en ${formatInicioFacturacionPredio(predio)}.`,
+      )
+      return
+    }
+    try {
+      const tarifas = await listarTarifas()
+      setFacturacionInicial({
+        predio,
+        rango,
+        tarifas: Array.isArray(tarifas) ? tarifas : [],
+      })
+    } catch {
+      setFeedback(
+        'Predio guardado correctamente. No se pudieron cargar las tarifas para facturarlo ahora: puedes hacerlo en Facturas, con "Generar por rango".',
+      )
+    }
+  }
+
   async function submit(e) {
     e.preventDefault()
     try {
@@ -142,6 +170,7 @@ function PrediosPage() {
       )
       setEditing(null)
       setFeedback('Predio guardado correctamente.')
+      if (!editing.id) await ofrecerFacturacionInicial(saved)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -424,6 +453,15 @@ function PrediosPage() {
             </div>
           </form>
         </AdminModal>
+      )}
+
+      {facturacionInicial && (
+        <GenerarFacturasRangoModal
+          predioInicial={facturacionInicial.predio}
+          rangoInicial={facturacionInicial.rango}
+          tarifas={facturacionInicial.tarifas}
+          onClose={() => setFacturacionInicial(null)}
+        />
       )}
 
       {detail && (
