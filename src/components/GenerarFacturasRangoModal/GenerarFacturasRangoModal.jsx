@@ -3,6 +3,7 @@ import AdminModal from '../AdminModal/AdminModal.jsx'
 import { generarFactura } from '../../services/facturaService.js'
 import {
   NOMBRES_MESES,
+  agruparPendientesPorPredio,
   construirPlanFacturacionRango,
   filtrarPrediosPorAlcance,
   formatInicioFacturacionPredio,
@@ -10,9 +11,11 @@ import {
   generarListaPeriodos,
   obtenerAtajosRango,
   obtenerInicioFacturacionPredio,
+  obtenerRangoDesdePrimerInicio,
   resumirResultadosLote,
   validarRangoPeriodos,
 } from '../../utils/facturacionMasivaUtils.js'
+import { fechaHoyColombia } from '../../utils/fechaUtils.js'
 import { formatPeriodo, moneyFormat } from '../../utils/whatsappCobroUtils.js'
 import './GenerarFacturasRangoModal.css'
 
@@ -31,21 +34,27 @@ function GenerarFacturasRangoModal({
   const anioActual = hoy.getFullYear()
   const atajos = useMemo(() => obtenerAtajosRango(hoy), [hoy])
 
-  const [scopeType, setScopeType] = useState('predio')
+  const rangoAutomatico = useMemo(
+    () => obtenerRangoDesdePrimerInicio(predios, fechaHoyColombia()),
+    [predios],
+  )
+  const rangoDefecto = rangoInicial ?? rangoAutomatico
+
+  const [scopeType, setScopeType] = useState('todos')
   const [predioId, setPredioId] = useState('')
   const [propietarioId, setPropietarioId] = useState('')
   const [busquedaPredio, setBusquedaPredio] = useState('')
   const [busquedaSuscriptor, setBusquedaSuscriptor] = useState('')
 
-  const [mesInicio, setMesInicio] = useState(rangoInicial?.mesInicio ?? 1)
+  const [mesInicio, setMesInicio] = useState(rangoDefecto?.mesInicio ?? 1)
   const [anioInicio, setAnioInicio] = useState(
-    rangoInicial?.anioInicio ?? anioActual,
+    rangoDefecto?.anioInicio ?? anioActual,
   )
-  const [mesFin, setMesFin] = useState(rangoInicial?.mesFin ?? mesActual)
-  const [anioFin, setAnioFin] = useState(rangoInicial?.anioFin ?? anioActual)
+  const [mesFin, setMesFin] = useState(rangoDefecto?.mesFin ?? mesActual)
+  const [anioFin, setAnioFin] = useState(rangoDefecto?.anioFin ?? anioActual)
 
   const [deseleccionados, setDeseleccionados] = useState(() => new Set())
-  const [ocultarFacturados, setOcultarFacturados] = useState(false)
+  const [ocultarFacturados, setOcultarFacturados] = useState(!predioInicial)
 
   const [busy, setBusy] = useState(false)
   const [progreso, setProgreso] = useState(null)
@@ -132,6 +141,13 @@ function GenerarFacturasRangoModal({
   // volvería a ofrecer las recién creadas.
   const rangoBloqueado = busy || (Boolean(predioInicial) && mostrandoResultados)
 
+  const prediosPendientes = useMemo(
+    () => agruparPendientesPorPredio(planActivo.items),
+    [planActivo.items],
+  )
+  const prediosSinPendientes =
+    prediosSeleccionados.length - prediosPendientes.length
+
   const itemsSeleccionados = useMemo(
     () =>
       planActivo.items.filter(
@@ -178,6 +194,13 @@ function GenerarFacturasRangoModal({
     setLoteResumen(null)
     setProgreso(null)
     setDetenido(false)
+  }
+
+  function cambiarAlcance(alcance) {
+    limpiarResultados()
+    setScopeType(alcance)
+    setDeseleccionados(new Set())
+    setOcultarFacturados(alcance === 'todos')
   }
 
   function aplicarAtajo(atajo) {
@@ -439,16 +462,26 @@ function GenerarFacturasRangoModal({
             <button
               type="button"
               role="tab"
+              aria-selected={scopeType === 'todos'}
+              disabled={busy}
+              className={`rango-modal__scope-tab${
+                scopeType === 'todos' ? ' rango-modal__scope-tab--active' : ''
+              }`}
+              onClick={() => cambiarAlcance('todos')}
+            >
+              <strong>Todos los predios</strong>
+              <span>Detecta los predios de todos los suscriptores con meses sin facturar.</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
               aria-selected={scopeType === 'predio'}
               disabled={busy}
               className={`rango-modal__scope-tab${
                 scopeType === 'predio' ? ' rango-modal__scope-tab--active' : ''
               }`}
-              onClick={() => {
-                limpiarResultados()
-                setScopeType('predio')
-                setDeseleccionados(new Set())
-              }}
+              onClick={() => cambiarAlcance('predio')}
             >
               <strong>Un predio específico</strong>
               <span>Ideal para poner al día una sola matrícula o finca.</span>
@@ -462,11 +495,7 @@ function GenerarFacturasRangoModal({
               className={`rango-modal__scope-tab${
                 scopeType === 'suscriptor' ? ' rango-modal__scope-tab--active' : ''
               }`}
-              onClick={() => {
-                limpiarResultados()
-                setScopeType('suscriptor')
-                setDeseleccionados(new Set())
-              }}
+              onClick={() => cambiarAlcance('suscriptor')}
             >
               <strong>Todos los predios de un suscriptor</strong>
               <span>Genera en un solo lote todos los predios a nombre de una cédula.</span>
@@ -476,9 +505,34 @@ function GenerarFacturasRangoModal({
 
         <div className="rango-modal__box">
           <p className="rango-modal__box-title">
-            {predioInicial ? '1. Predio' : '1. Selecciona el alcance'}
+            {predioInicial
+              ? '1. Predio'
+              : scopeType === 'todos'
+                ? '1. Predios con meses sin facturar'
+                : '1. Selecciona el alcance'}
           </p>
-          {predioInicial ? null : scopeType === 'predio' ? (
+          {scopeType === 'todos' && !predioInicial && validacionRango.valido && (
+            <>
+              <p style={{ margin: 0 }} role="status">
+                {prediosPendientes.length === 0
+                  ? 'Ningún predio tiene meses sin facturar en este rango.'
+                  : `${prediosPendientes.length} de ${prediosSeleccionados.length} predios tienen meses sin facturar en este rango.`}
+                {prediosPendientes.length > 0 && prediosSinPendientes > 0
+                  ? ` Sin nada pendiente (se omiten): ${prediosSinPendientes}.`
+                  : ''}
+              </p>
+              <div className="rango-modal__chips">
+                {prediosPendientes.map((p) => (
+                  <span key={p.predioId} className="rango-modal__chip">
+                    <strong>{p.codigoPredio}</strong>
+                    {p.propietarioNombre ? ` · ${p.propietarioNombre}` : ''}
+                    {` · ${p.meses} ${p.meses === 1 ? 'mes' : 'meses'} sin factura, desde ${formatPeriodoCorto(p.primerMes, p.primerAnio)}`}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          {predioInicial || scopeType === 'todos' ? null : scopeType === 'predio' ? (
             <div className="admin-form">
               <div className="admin-form__grid">
                 <label className="admin-form__field">
@@ -553,7 +607,7 @@ function GenerarFacturasRangoModal({
             </div>
           )}
 
-          {prediosSeleccionados.length > 0 && (
+          {(predioInicial || scopeType !== 'todos') && prediosSeleccionados.length > 0 && (
             <div className="rango-modal__chips">
               {prediosSeleccionados.map((p) => {
                 const inicio = obtenerInicioFacturacionPredio(p)
@@ -649,6 +703,16 @@ function GenerarFacturasRangoModal({
 
           <div className="rango-modal__presets">
             <span className="rango-modal__presets-label">Atajos rápidos:</span>
+            {!predioInicial && rangoAutomatico && (
+              <button
+                type="button"
+                className="rango-modal__preset-btn"
+                disabled={rangoBloqueado}
+                onClick={() => aplicarAtajo(rangoAutomatico)}
+              >
+                Desde el inicio de cada predio
+              </button>
+            )}
             {atajos.map((atajo) => (
               <button
                 key={atajo.id}
@@ -661,6 +725,13 @@ function GenerarFacturasRangoModal({
               </button>
             ))}
           </div>
+
+          {!predioInicial && rangoAutomatico?.recortado && (
+            <div className="rango-modal__warning">
+              Hay predios que empezaron a facturar hace más de 10 años. Se revisan los
+              últimos 120 meses; para los anteriores, elige otro rango.
+            </div>
+          )}
 
           {!validacionRango.valido && (
             <div className="entity-feedback entity-feedback--error">
@@ -832,6 +903,9 @@ function GenerarFacturasRangoModal({
                             <strong>{item.codigoPredio}</strong>
                             <div className="rango-modal__subtext">
                               {item.nombrePredio}
+                              {scopeType === 'todos' && !predioInicial && item.propietarioNombre
+                                ? ` · ${item.propietarioNombre}`
+                                : ''}
                             </div>
                           </td>
                           <td>
@@ -862,7 +936,9 @@ function GenerarFacturasRangoModal({
 
         {validacionRango.valido && prediosSeleccionados.length === 0 && (
           <div className="rango-modal__empty">
-            {scopeType === 'predio'
+            {scopeType === 'todos'
+              ? 'No hay predios registrados.'
+              : scopeType === 'predio'
               ? 'Selecciona un predio para ver la vista previa de meses pendientes y ya facturados.'
               : 'Selecciona un suscriptor con predios asociados para ver la vista previa.'}
           </div>

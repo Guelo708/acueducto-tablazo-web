@@ -6,6 +6,7 @@ import {
   construirPlanFacturacionRango,
   esPeriodoAnteriorAlInicioFacturacion,
   extraerPeriodoDesdeFechaIso,
+  agruparPendientesPorPredio,
   filtrarPrediosPorAlcance,
   formatInicioFacturacionPredio,
   generarListaPeriodos,
@@ -13,6 +14,7 @@ import {
   obtenerAtajosRango,
   obtenerInicioFacturacionPredio,
   obtenerRangoDesdeInicio,
+  obtenerRangoDesdePrimerInicio,
   resumirResultadosLote,
   validarRangoPeriodos,
 } from './facturacionMasivaUtils.js'
@@ -268,4 +270,75 @@ test('propone facturar desde el inicio del predio hasta el mes actual', () => {
   })
   assert.equal(obtenerRangoDesdeInicio(predio('2027-01-01'), '2026-12-31'), null)
   assert.equal(obtenerRangoDesdeInicio(predio(null), '2026-12-31'), null)
+})
+
+test('detecta en todos los predios los meses sin factura del rango', () => {
+  const tipoPredio = { id: 1, nombre: 'Residencial' }
+  const predio = (id, codigoPredio, propietario, fechaInicioFacturacion) => ({
+    id, codigoPredio, tipoPredio, fechaInicioFacturacion,
+    propietario: { id: propietario, nombreCompleto: `Dueño ${propietario}` },
+  })
+  const predios = [
+    predio(1, 'A-1', 10, '2026-01-01'),
+    predio(2, 'B-1', 20, '2026-11-01'),
+    predio(3, 'C-1', 30, '2026-01-01'),
+    predio(4, 'D-1', 40, '2027-01-01'),
+  ]
+  const factura = (codigoPredio, mes) => ({ codigoPredio, mes, anio: 2026, estado: 'PAGADA' })
+  const plan = construirPlanFacturacionRango({
+    prediosSeleccionados: filtrarPrediosPorAlcance({ predios, scopeType: 'todos' }),
+    periodos: generarListaPeriodos(10, 2026, 12, 2026),
+    facturasExistentes: [
+      factura('A-1', 11),
+      factura('C-1', 10), factura('C-1', 11), factura('C-1', 12),
+    ],
+    tarifas: [{ id: 1, tipoPredio, valor: 8000, fechaInicio: '2026-01-01', fechaFin: null }],
+  })
+
+  const pendientes = plan.items.filter((i) => !i.yaFacturado && !i.antesDeInicio)
+  assert.deepEqual(pendientes.map((i) => `${i.codigoPredio} ${i.mes}`), [
+    'A-1 10', 'A-1 12', 'B-1 11', 'B-1 12',
+  ])
+  assert.deepEqual(
+    agruparPendientesPorPredio(plan.items).map((p) => [p.codigoPredio, p.propietarioNombre, p.meses]),
+    [['A-1', 'Dueño 10', 2], ['B-1', 'Dueño 20', 2]],
+  )
+  assert.equal(plan.resumen.valorEstimadoTotal, 32000)
+})
+
+test('revisa cada predio desde su propio inicio sin elegir el rango', () => {
+  const tipoPredio = { id: 1 }
+  const predios = [
+    { id: 1, codigoPredio: 'A-1', tipoPredio, fechaInicioFacturacion: '2026-10-01' },
+    { id: 2, codigoPredio: 'B-1', tipoPredio, fechaInicioFacturacion: '2025-12-01' },
+    { id: 3, codigoPredio: 'C-1', tipoPredio, fechaInicioFacturacion: '2027-02-01' },
+  ]
+  const rango = obtenerRangoDesdePrimerInicio(predios, '2026-12-27')
+  assert.deepEqual(rango, {
+    mesInicio: 12, anioInicio: 2025, mesFin: 12, anioFin: 2026, recortado: false,
+  })
+
+  const plan = construirPlanFacturacionRango({
+    prediosSeleccionados: predios,
+    periodos: generarListaPeriodos(rango.mesInicio, rango.anioInicio, rango.mesFin, rango.anioFin),
+    facturasExistentes: [{ codigoPredio: 'A-1', mes: 10, anio: 2026 }],
+    tarifas: [],
+  })
+  assert.deepEqual(
+    agruparPendientesPorPredio(plan.items).map((p) => [p.codigoPredio, p.primerMes, p.primerAnio, p.meses]),
+    [['A-1', 11, 2026, 2], ['B-1', 12, 2025, 13]],
+  )
+})
+
+test('limita el rango automatico al maximo por lote y lo indica', () => {
+  const rango = obtenerRangoDesdePrimerInicio(
+    [{ fechaInicioFacturacion: '2010-01-01' }],
+    '2026-12-27',
+  )
+  assert.equal(rango.recortado, true)
+  assert.equal(
+    validarRangoPeriodos(rango.mesInicio, rango.anioInicio, rango.mesFin, rango.anioFin).cantidadMeses,
+    120,
+  )
+  assert.equal(obtenerRangoDesdePrimerInicio([], '2026-12-27'), null)
 })

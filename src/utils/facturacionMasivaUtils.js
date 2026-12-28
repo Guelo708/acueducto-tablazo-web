@@ -120,6 +120,32 @@ export function obtenerRangoDesdeInicio(predio, hoyIso) {
   }
 }
 
+/**
+ * Rango desde el inicio de facturación más antiguo de los predios hasta el mes
+ * de hoyIso. Si supera el máximo por lote, conserva los meses más recientes y
+ * lo indica en `recortado`. Devuelve null si ningún predio factura todavía.
+ */
+export function obtenerRangoDesdePrimerInicio(predios, hoyIso) {
+  const rangos = (Array.isArray(predios) ? predios : [])
+    .map((predio) => obtenerRangoDesdeInicio(predio, hoyIso))
+    .filter(Boolean)
+  if (rangos.length === 0) return null
+
+  const { mesFin, anioFin } = rangos[0]
+  const primero = Math.min(
+    ...rangos.map((r) => toPeriodoIndex(r.mesInicio, r.anioInicio)),
+  )
+  const minimo = toPeriodoIndex(mesFin, anioFin) - MAX_PERIODOS_RANGO + 1
+  const inicio = fromPeriodoIndex(Math.max(primero, minimo))
+  return {
+    mesInicio: inicio.mes,
+    anioInicio: inicio.anio,
+    mesFin,
+    anioFin,
+    recortado: primero < minimo,
+  }
+}
+
 export function formatPeriodoCorto(mes, anio) {
   const nombreMes = NOMBRES_MESES_CORTOS[Number(mes) - 1] || String(mes)
   return `${nombreMes} ${anio}`
@@ -299,6 +325,8 @@ export function filtrarPrediosPorAlcance({
 }) {
   if (!Array.isArray(predios)) return []
 
+  if (scopeType === 'todos') return predios
+
   if (scopeType === 'suscriptor') {
     if (!propietarioId) return []
     return predios.filter(
@@ -419,6 +447,28 @@ export function construirPlanFacturacionRango({
       valorEstimadoTotal,
     },
   }
+}
+
+/** Predios del plan con al menos un mes facturable y sin factura. */
+export function agruparPendientesPorPredio(items = []) {
+  const porPredio = new Map()
+  for (const item of items) {
+    if (item.yaFacturado || item.antesDeInicio) continue
+    const actual = porPredio.get(item.predioId)
+    if (actual) {
+      actual.meses += 1
+    } else {
+      porPredio.set(item.predioId, {
+        predioId: item.predioId,
+        codigoPredio: item.codigoPredio,
+        propietarioNombre: item.propietarioNombre,
+        primerMes: item.mes,
+        primerAnio: item.anio,
+        meses: 1,
+      })
+    }
+  }
+  return [...porPredio.values()]
 }
 
 export function resumirResultadosLote(resultados = {}, totalOmitidas = 0) {
