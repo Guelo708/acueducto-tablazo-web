@@ -445,7 +445,8 @@ export function simularDistribucionFifo({
       estadoResultante = 'PAGADA'
       saldadasCount += 1
     } else if (aplicado > 0) {
-      estadoResultante = 'PARCIAL'
+      // Un abono no quita la mora: la factura sigue vencida hasta saldarse.
+      estadoResultante = f.estado === 'VENCIDA' ? 'VENCIDA' : 'PARCIAL'
       parcialesCount += 1
     }
 

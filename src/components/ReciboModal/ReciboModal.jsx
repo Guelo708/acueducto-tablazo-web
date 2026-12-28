@@ -67,7 +67,7 @@ function ReciboModal({ pago, pagosConsolidados = null, onClose }) {
     (item) => item.estadoFactura === 'PAGADA',
   ).length
   const parcialesCount = listaOrdenada.filter(
-    (item) => item.estadoFactura === 'PARCIAL',
+    (item) => item.estadoFactura !== 'PAGADA',
   ).length
 
   const resumenEstado = esConsolidado

@@ -5,6 +5,7 @@ import {
   agruparCarteraPorSuscriptor,
   agruparCodigosPredioPorCedula,
   construirMensajeCobroFactura,
+  simularDistribucionFifo,
 } from './whatsappCobroUtils.js'
 
 const facturas = [
@@ -48,4 +49,16 @@ test('asocia los predios a la cedula del propietario que envia la API', () => {
     ]),
     { 10: ['AP-1', 'AP-2'] },
   )
+})
+
+test('un abono parcial no saca de mora a una factura vencida', () => {
+  const simular = (estado) =>
+    simularDistribucionFifo({
+      facturasPendientes: [{ id: 1, mes: 1, anio: 2026, estado, saldoPendiente: 8000 }],
+      montoConsignado: 4000,
+    })
+  const vencida = simular('VENCIDA')
+  assert.equal(vencida.detalle[0].estadoResultante, 'VENCIDA')
+  assert.equal(vencida.parcialesCount, 1)
+  assert.equal(simular('PENDIENTE').detalle[0].estadoResultante, 'PARCIAL')
 })

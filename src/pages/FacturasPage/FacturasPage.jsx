@@ -1119,6 +1119,17 @@ function FacturasPage() {
                           >
                             {x.estado}
                           </span>
+                          {x.estado !== 'PAGADA' && x.totalAbonado > 0 && (
+                            <div
+                              style={{
+                                marginTop: '0.25rem',
+                                fontSize: '0.8rem',
+                                color: 'var(--theme-text-muted)',
+                              }}
+                            >
+                              {`Abonado ${money(x.totalAbonado)}`}
+                            </div>
+                          )}
                         </td>
                         <td>
                           <div className="entity-actions">
