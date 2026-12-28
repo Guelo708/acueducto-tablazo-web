@@ -66,7 +66,15 @@ function TarifasPage() {
     }
   }, [])
 
+  function closeEditor() {
+    if (busy) return
+    setEditing(null)
+    setError('')
+  }
+
   function open(x = null) {
+    setError('')
+    setFeedback('')
     setEditing(x || {})
     setForm(
       x
@@ -84,6 +92,7 @@ function TarifasPage() {
     e.preventDefault()
     try {
       setBusy(true)
+      setError('')
       const payload = {
         ...form,
         tipoPredioId: Number(form.tipoPredioId),
@@ -100,6 +109,11 @@ function TarifasPage() {
       )
       setEditing(null)
       setFeedback('Tarifa guardada correctamente.')
+      if (!editing.id) {
+        // Al crear una tarifa, el backend cierra la anterior del mismo tipo.
+        const actualizadas = await listarTarifas()
+        if (Array.isArray(actualizadas)) setItems(actualizadas)
+      }
     } catch (e) {
       setError(e.message)
     } finally {
@@ -142,7 +156,7 @@ function TarifasPage() {
           {feedback}
         </div>
       )}
-      {error && (
+      {error && !editing && !deleting && (
         <div className="entity-feedback entity-feedback--error">{error}</div>
       )}
 
@@ -178,7 +192,10 @@ function TarifasPage() {
                         <button
                           className="danger"
                           type="button"
-                          onClick={() => setDeleting(x)}
+                          onClick={() => {
+                            setError('')
+                            setDeleting(x)
+                          }}
                         >
                           Eliminar
                         </button>
@@ -195,13 +212,14 @@ function TarifasPage() {
       {editing && (
         <AdminModal
           title={editing.id ? 'Editar tarifa' : 'Nueva tarifa'}
-          onClose={() => setEditing(null)}
+          onClose={closeEditor}
           actions={
             <>
               <button
                 className="admin-button admin-button--secondary"
-                onClick={() => setEditing(null)}
+                onClick={closeEditor}
                 type="button"
+                disabled={busy}
               >
                 Cancelar
               </button>
@@ -209,12 +227,22 @@ function TarifasPage() {
                 className="admin-button admin-button--primary"
                 type="submit"
                 form="tarifa-form"
+                disabled={busy}
               >
-                Guardar
+                {busy ? 'Guardando...' : 'Guardar'}
               </button>
             </>
           }
         >
+          {error && (
+            <div
+              className="entity-feedback entity-feedback--error"
+              role="alert"
+              style={{ marginBottom: '1rem' }}
+            >
+              {error}
+            </div>
+          )}
           <form id="tarifa-form" className="admin-form" onSubmit={submit}>
             <div className="admin-form__grid">
               <label className="admin-form__field">
@@ -278,7 +306,10 @@ function TarifasPage() {
           message={`Se eliminará la tarifa ${money(deleting.valor)}.`}
           busy={busy}
           error={error}
-          onCancel={() => setDeleting(null)}
+          onCancel={() => {
+            setDeleting(null)
+            setError('')
+          }}
           onConfirm={remove}
         />
       )}

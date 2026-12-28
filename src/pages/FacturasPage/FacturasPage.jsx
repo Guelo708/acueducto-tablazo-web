@@ -1177,6 +1177,7 @@ function FacturasPage() {
                             >
                               Pagar
                             </button>
+                            {!(x.totalAbonado > 0) && (
                               <button
                                 className="danger"
                                 type="button"
@@ -1187,6 +1188,7 @@ function FacturasPage() {
                               >
                                 Eliminar
                               </button>
+                            )}
                           </div>
                         </td>
                       </tr>
