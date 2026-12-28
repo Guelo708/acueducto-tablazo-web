@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  PLANTILLAS_PREDEFINIDAS,
+  renderizarMensajeConPlantilla,
   agregarSaldosAFacturas,
   agruparCarteraPorSuscriptor,
   agruparCodigosPredioPorCedula,
@@ -61,4 +63,39 @@ test('un abono parcial no saca de mora a una factura vencida', () => {
   assert.equal(vencida.detalle[0].estadoResultante, 'VENCIDA')
   assert.equal(vencida.parcialesCount, 1)
   assert.equal(simular('PENDIENTE').detalle[0].estadoResultante, 'PARCIAL')
+})
+
+function mensajeDeMora(t, facturasMora) {
+  globalThis.window = { location: { origin: 'https://ejemplo.test' } }
+  t.after(() => delete globalThis.window)
+  const [grupo] = agruparCarteraPorSuscriptor({ facturas: facturasMora })
+  return renderizarMensajeConPlantilla(PLANTILLAS_PREDEFINIDAS.MORA_CORTE.texto, grupo).replace(/\u00a0/g, ' ')
+}
+
+const facturaMora = (id, codigoPredio, mes, estado, saldoPendiente) => ({
+  id, codigoPredio, mes, anio: 2026, estado, saldoPendiente, cedulaPropietario: '10', nombrePropietario: 'Ana',
+})
+
+test('el aviso prioritario cobra como mora solo lo vencido', (t) => {
+  const mensaje = mensajeDeMora(t, [
+    facturaMora(1, 'AP-1', 10, 'VENCIDA', 8000),
+    facturaMora(2, 'AP-1', 11, 'VENCIDA', 4000),
+    facturaMora(3, 'AP-2', 12, 'PENDIENTE', 9000),
+  ])
+  assert.match(mensaje, /\*2 facturas vencidas\* \(periodos \*10\/2026\* a \*11\/2026\*\) por un saldo en mora de \*\$ 12\.000\*/)
+  assert.match(mensaje, /Predio\(s\): \*AP-1\*\n/)
+  assert.match(mensaje, /Aparte tiene \*1 factura pendiente\* correspondiente al periodo \*12\/2026\* por \*\$ 9\.000\*/)
+  assert.doesNotMatch(mensaje, /21\.000|[{}]/)
+})
+
+test('el aviso prioritario no menciona pendientes si todo esta vencido', (t) => {
+  const mensaje = mensajeDeMora(t, [facturaMora(1, 'AP-1', 11, 'VENCIDA', 8000)])
+  assert.match(mensaje, /\*1 factura vencida\*/)
+  assert.doesNotMatch(mensaje, /Aparte tiene|[{}]/)
+})
+
+test('sin facturas vencidas se usa el cobro estandar y no el aviso de mora', (t) => {
+  const mensaje = mensajeDeMora(t, [facturaMora(1, 'AP-1', 12, 'PENDIENTE', 8000)])
+  assert.doesNotMatch(mensaje, /AVISO PRIORITARIO|mora|suspensión|[{}]/)
+  assert.match(mensaje, /saldo total acumulado de \*\$ 8\.000\*/)
 })

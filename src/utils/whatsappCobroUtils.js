@@ -88,8 +88,9 @@ export const PLANTILLAS_PREDEFINIDAS = {
     descripcion: 'Mensaje formal para suscriptores con mora o riesgo inminente de suspensión.',
     texto:
       `AVISO PRIORITARIO: Señor(a) *{nombre}*, Junta Administradora del *Acueducto Vereda El Tablazo* (NIT ${NIT_OFICIAL}).\n\n` +
-      `Le informamos que a la fecha presenta {detalle_facturas} en mora por un saldo vencido de *{saldo}*.\n` +
-      `{detalle_predios}` +
+      `Le informamos que a la fecha presenta {detalle_vencidas} por un saldo en mora de *{saldo_vencido}*.\n` +
+      `{detalle_predios_vencidos}` +
+      `{detalle_por_vencer}` +
       `\nPara evitar la suspensión temporal del servicio y costos de reconexión, le solicitamos ponerse al día a la mayor brevedad posible.\n\n` +
       `Consulte su estado de cuenta aquí: {enlace_portal}\n` +
       `• Nequi: *{nequi}* | Bancolombia: *{bancolombia}*\n\n` +
@@ -132,8 +133,44 @@ export function restablecerPlantilla(tipo = 'ESTANDAR') {
   return seleccionada.texto
 }
 
+function describirFacturas(facturas, adjetivo) {
+  const primera = facturas[0]
+  const ultima = facturas[facturas.length - 1]
+  const desde = formatPeriodo(primera.mes, primera.anio)
+  return facturas.length > 1
+    ? `*${facturas.length} facturas ${adjetivo}s* (periodos *${desde}* a *${formatPeriodo(ultima.mes, ultima.anio)}*)`
+    : `*1 factura ${adjetivo}* correspondiente al periodo *${desde}*`
+}
+
+/** Textos que separan lo que está en mora de lo que aún está a tiempo de pagarse. */
+function construirDetalleMora(grupo) {
+  const facturas = grupo.facturasPendientes || []
+  const vencidas = facturas.filter((f) => f.estado === 'VENCIDA')
+  const porVencer = facturas.filter((f) => f.estado !== 'VENCIDA')
+  const sumar = (lista) =>
+    lista.reduce((acc, f) => acc + Number(f.saldoPendiente || 0), 0)
+  const codigos = [...new Set(vencidas.map((f) => f.codigoPredio).filter(Boolean))]
+
+  return {
+    hayMora: vencidas.length > 0,
+    detalleVencidas: vencidas.length > 0 ? describirFacturas(vencidas, 'vencida') : '',
+    saldoVencido: moneyFormat(sumar(vencidas)),
+    prediosVencidos: codigos.length > 0 ? `Predio(s): *${codigos.join(', ')}*\n` : '',
+    porVencer:
+      porVencer.length > 0
+        ? `Aparte tiene ${describirFacturas(porVencer, 'pendiente')} por *${moneyFormat(sumar(porVencer))}*, que aún está a tiempo de pagar y no hace parte de la mora.\n`
+        : '',
+  }
+}
+
 export function renderizarMensajeConPlantilla(plantillaTexto, grupo) {
   if (!plantillaTexto || !grupo) return ''
+
+  const mora = construirDetalleMora(grupo)
+  // Sin facturas vencidas no corresponde un aviso de mora ni de suspensión.
+  if (plantillaTexto.includes('{saldo_vencido}') && !mora.hayMora) {
+    return renderizarMensajeConPlantilla(PLANTILLAS_PREDEFINIDAS.ESTANDAR.texto, grupo)
+  }
 
   const urlPortal = `${window.location.origin}/consulta`
   const esMultiple = (grupo.cantidadFacturas || 1) > 1
@@ -150,6 +187,10 @@ export function renderizarMensajeConPlantilla(plantillaTexto, grupo) {
     .replace(/{nombre}/g, grupo.titular || 'Suscriptor')
     .replace(/{cedula}/g, grupo.cedula || '')
     .replace(/{saldo}/g, moneyFormat(grupo.totalAdeudado))
+    .replace(/{saldo_vencido}/g, mora.saldoVencido)
+    .replace(/{detalle_vencidas}/g, mora.detalleVencidas)
+    .replace(/{detalle_predios_vencidos}/g, mora.prediosVencidos)
+    .replace(/{detalle_por_vencer}/g, mora.porVencer)
     .replace(/{cantidad_facturas}/g, String(grupo.cantidadFacturas || 1))
     .replace(/{detalle_facturas}/g, detalleFacturas)
     .replace(/{periodo}/g, esMultiple ? `${grupo.periodoDesde} - ${grupo.periodoHasta}` : grupo.periodoDesde)
