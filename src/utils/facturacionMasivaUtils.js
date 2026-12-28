@@ -428,3 +428,12 @@ export function resumirResultadosLote(resultados = {}, totalOmitidas = 0) {
     errores,
   }
 }
+
+/** Acepta también la lista simple que devolvían las versiones anteriores del backend. */
+export function normalizarGeneracionMensual(data) {
+  if (Array.isArray(data)) return { generadas: data, omitidos: [] }
+  return {
+    generadas: Array.isArray(data?.generadas) ? data.generadas : [],
+    omitidos: Array.isArray(data?.omitidos) ? data.omitidos : [],
+  }
+}

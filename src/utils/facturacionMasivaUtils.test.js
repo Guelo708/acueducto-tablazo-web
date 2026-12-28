@@ -9,6 +9,7 @@ import {
   filtrarPrediosPorAlcance,
   formatInicioFacturacionPredio,
   generarListaPeriodos,
+  normalizarGeneracionMensual,
   obtenerAtajosRango,
   obtenerInicioFacturacionPredio,
   resumirResultadosLote,
@@ -235,4 +236,17 @@ test('omite periodos anteriores a fechaInicioFacturacion en el plan de facturaci
   const nov = plan.items.find((i) => i.mes === 11 && i.anio === 2026)
   assert.equal(nov.antesDeInicio, false)
   assert.equal(nov.yaFacturado, false)
+})
+
+test('lee la generacion mensual con omitidos y el formato anterior', () => {
+  const omitidos = [{ predioId: 1, codigoPredio: 'AP-0001', motivo: 'Sin tarifa' }]
+  assert.deepEqual(normalizarGeneracionMensual({ generadas: [{ id: 5 }], omitidos }), {
+    generadas: [{ id: 5 }],
+    omitidos,
+  })
+  assert.deepEqual(normalizarGeneracionMensual([{ id: 5 }]), {
+    generadas: [{ id: 5 }],
+    omitidos: [],
+  })
+  assert.deepEqual(normalizarGeneracionMensual(null), { generadas: [], omitidos: [] })
 })

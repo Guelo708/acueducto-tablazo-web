@@ -26,6 +26,7 @@ import {
 import {
   esPeriodoAnteriorAlInicioFacturacion,
   formatInicioFacturacionPredio,
+  normalizarGeneracionMensual,
   obtenerInicioFacturacionPredio,
 } from '../../utils/facturacionMasivaUtils.js'
 import { fechaHoyColombia } from '../../utils/fechaUtils.js'
@@ -484,10 +485,12 @@ function FacturasPage() {
           Number(form.mes),
           Number(form.anio),
         )
-        const cantidad = Array.isArray(data) ? data.length : 0
+        const { generadas, omitidos } = normalizarGeneracionMensual(data)
+        const cantidad = generadas.length
         setModalResult({
-          type: 'success',
+          type: cantidad === 0 && omitidos.length > 0 ? 'error' : 'success',
           message: `${cantidad} ${cantidad === 1 ? 'factura generada' : 'facturas generadas'} para el periodo ${periodoTexto}.`,
+          omitidos,
         })
         await cargarDatos(false)
       } else {
@@ -1404,6 +1407,24 @@ function FacturasPage() {
               style={{ marginBottom: '1rem' }}
             >
               {modalResult.message}
+            </div>
+          )}
+          {modalResult?.omitidos?.length > 0 && (
+            <div
+              className="entity-feedback entity-feedback--error"
+              role="alert"
+              style={{ marginBottom: '1rem' }}
+            >
+              <strong>
+                {modalResult.omitidos.length === 1
+                  ? '1 predio no se pudo facturar:'
+                  : `${modalResult.omitidos.length} predios no se pudieron facturar:`}
+              </strong>
+              <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.2rem' }}>
+                {modalResult.omitidos.map((o) => (
+                  <li key={o.predioId}>{`${o.codigoPredio}: ${o.motivo}`}</li>
+                ))}
+              </ul>
             </div>
           )}
 
