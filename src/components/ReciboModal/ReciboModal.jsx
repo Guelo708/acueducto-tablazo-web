@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import logoAcueducto from '../../assets/logo-acueducto.png'
 import { normalizarTelefonoColombia } from '../../utils/whatsappCobroUtils.js'
 import './ReciboModal.css'
+import { obtenerUrlPublica } from '../../utils/portalUrl.js'
 
 const money = (v) =>
   new Intl.NumberFormat('es-CO', {
@@ -82,8 +83,8 @@ function ReciboModal({ pago, pagosConsolidados = null, onClose }) {
   const firma = pagoPrincipal.codigoVerificacion || 'SIN-FIRMA'
 
   const urlVerificacion = esConsolidado
-    ? `${window.location.origin}/verificar-recibo?id=${pagoPrincipal.id}&firma=${encodeURIComponent(firma)}&consolidado=1&total=${totalRecibido}&cuotas=${listaOrdenada.length}&desde=${encodeURIComponent(periodoDesde)}&hasta=${encodeURIComponent(periodoHasta)}`
-    : `${window.location.origin}/verificar-recibo?id=${pagoPrincipal.id}&firma=${encodeURIComponent(firma)}`
+    ? `${obtenerUrlPublica()}/verificar-recibo?id=${pagoPrincipal.id}&firma=${encodeURIComponent(firma)}&consolidado=1&total=${totalRecibido}&cuotas=${listaOrdenada.length}&desde=${encodeURIComponent(periodoDesde)}&hasta=${encodeURIComponent(periodoHasta)}`
+    : `${obtenerUrlPublica()}/verificar-recibo?id=${pagoPrincipal.id}&firma=${encodeURIComponent(firma)}`
 
   const textoWhatsApp = sinQr
     ? esConsolidado

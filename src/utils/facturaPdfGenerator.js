@@ -9,6 +9,7 @@ import roboto400Url from '../assets/fonts/Roboto-400.ttf'
 import roboto500Url from '../assets/fonts/Roboto-500.ttf'
 import roboto700Url from '../assets/fonts/Roboto-700.ttf'
 import { planEstadoCuentaPages } from './estadoCuentaPagination.js'
+import { obtenerUrlPublica } from './portalUrl.js'
 
 const NIT_ACUEDUCTO = 'NIT 811.022.038-6'
 const NEQUI_OFICIAL = '310 530 1220'
@@ -188,7 +189,7 @@ export async function descargarFacturaPdf(factura, contexto = {}) {
     VENCIDA: 'Vencida',
     PENDIENTE: 'Pendiente',
   }[estado.toUpperCase()] || estado
-  const portalUrl = `${window.location.origin}/consulta`
+  const portalUrl = `${obtenerUrlPublica()}/consulta`
 
   // 1. ENCABEZADO INSTITUCIONAL SOBRIO
   doc.setFillColor(...COLORS.primary)

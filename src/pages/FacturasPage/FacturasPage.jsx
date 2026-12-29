@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import AdminModal from '../../components/AdminModal/AdminModal.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog.jsx'
+import CobroWhatsAppModal from '../../components/CobroWhatsAppModal/CobroWhatsAppModal.jsx'
 import GenerarFacturasRangoModal from '../../components/GenerarFacturasRangoModal/GenerarFacturasRangoModal.jsx'
 import PagoConsolidadoModal from '../../components/PagoConsolidadoModal/PagoConsolidadoModal.jsx'
 import ReciboModal from '../../components/ReciboModal/ReciboModal.jsx'
@@ -45,6 +46,7 @@ import {
   registrarEnvioWhatsApp,
 } from '../../utils/whatsappCobroUtils.js'
 import '../../components/EntityManager/EntityManager.css'
+import { obtenerUrlPublica } from '../../utils/portalUrl.js'
 
 const paymentMethods = [
   'EFECTIVO',
@@ -97,6 +99,7 @@ function FacturasPage() {
   const [modal, setModal] = useState(null)
   const [modalResult, setModalResult] = useState(null)
   const [showRangoModal, setShowRangoModal] = useState(false)
+  const [showCobroWhatsApp, setShowCobroWhatsApp] = useState(false)
   const [resultadoModal, setResultadoModal] = useState(null)
   const [detail, setDetail] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -360,7 +363,7 @@ function FacturasPage() {
   function handleEnviarConfirmacionConsolidadoWhatsApp() {
     if (!ultimoConsolidado) return
     const { grupo, resultado } = ultimoConsolidado
-    const urlPortal = `${window.location.origin}/consulta`
+    const urlPortal = `${obtenerUrlPublica()}/consulta`
 
     const msg =
       `Hola *${resultado.nombrePropietario}*, cordial saludo del *Acueducto Vereda El Tablazo*.\n\n` +
@@ -432,7 +435,7 @@ function FacturasPage() {
     const celularRaw = suscriptor?.celular
       ? suscriptor.celular.replace(/\D/g, '')
       : ''
-    const urlPortal = `${window.location.origin}/consulta`
+    const urlPortal = `${obtenerUrlPublica()}/consulta`
     const texto = encodeURIComponent(
       construirMensajeCobroFactura(factura, { urlPortal }),
     )
@@ -778,6 +781,14 @@ function FacturasPage() {
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+          <button
+            className="admin-button admin-button--primary"
+            type="button"
+            onClick={() => setShowCobroWhatsApp(true)}
+          >
+            Cobrar a todos por WhatsApp
+          </button>
+
           <button
             type="button"
             onClick={handleExportarCsv}
@@ -1207,6 +1218,10 @@ function FacturasPage() {
         onClose={() => setConsolidadoTarget(null)}
         onSuccess={handlePagoConsolidadoExitoso}
       />
+
+      {showCobroWhatsApp && (
+        <CobroWhatsAppModal onClose={() => setShowCobroWhatsApp(false)} />
+      )}
 
       {showRangoModal && (
         <GenerarFacturasRangoModal

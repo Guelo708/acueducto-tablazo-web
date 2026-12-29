@@ -1,0 +1,102 @@
+.cobro-wa {
+  display: grid;
+  gap: 1rem;
+}
+
+.cobro-wa__modo {
+  padding: 0.8rem 1rem;
+  color: #1e3a5f;
+  background: #e0f2fe;
+  border-left: 4px solid #0284c7;
+  border-radius: var(--radius-small);
+}
+
+.cobro-wa__modo--real {
+  color: #14532d;
+  background: #dcfce7;
+  border-color: #16a34a;
+}
+
+.cobro-wa__modo--incompleto {
+  color: #7c2d12;
+  background: #ffedd5;
+  border-color: #ea580c;
+}
+
+.cobro-wa__barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.cobro-wa__barra label,
+.cobro-wa__confirmar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.cobro-wa__tabla {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-small);
+}
+
+.cobro-wa__nota {
+  font-size: 0.78rem;
+  color: var(--theme-text-muted);
+}
+
+.cobro-wa__estado {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1e3a5f;
+  background: #e0f2fe;
+  border-radius: 999px;
+}
+
+.cobro-wa__estado--ok {
+  color: #14532d;
+  background: #dcfce7;
+}
+
+.cobro-wa__estado--aviso {
+  color: #7c2d12;
+  background: #ffedd5;
+}
+
+.cobro-wa__estado--error {
+  color: #7f1d1d;
+  background: #fee2e2;
+}
+
+.cobro-wa__ver {
+  padding: 0.3rem 0.7rem;
+  font-weight: 700;
+  color: var(--theme-text-strong);
+  cursor: pointer;
+  background: var(--theme-surface-soft);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-small);
+}
+
+.cobro-wa__ver[aria-pressed='true'] {
+  border-color: var(--color-primary);
+}
+
+.cobro-wa__vista {
+  padding: 1rem;
+  background: var(--theme-surface-soft);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-small);
+}
+
+.cobro-wa__vista p {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

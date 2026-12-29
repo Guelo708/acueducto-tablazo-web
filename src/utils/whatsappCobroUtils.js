@@ -4,6 +4,7 @@
  */
 
 import { fechaHoyColombia } from './fechaUtils.js'
+import { obtenerUrlPublica } from './portalUrl.js'
 
 export const NEQUI_OFICIAL = '310 530 1220'
 export const BANCOLOMBIA_OFICIAL = '10172699002'
@@ -12,7 +13,6 @@ export const RAZON_SOCIAL_OFICIAL = 'Acueducto Vereda El Tablazo'
 
 export const HISTORIAL_STORAGE_KEY = 'tablazo_whatsapp_historial_v1'
 export const PLANTILLA_STORAGE_KEY = 'tablazo_whatsapp_plantilla_activa_v1'
-export const CONFIG_API_STORAGE_KEY = 'tablazo_whatsapp_api_config_v1'
 
 export const moneyFormat = (value) =>
   new Intl.NumberFormat('es-CO', {
@@ -172,7 +172,7 @@ export function renderizarMensajeConPlantilla(plantillaTexto, grupo) {
     return renderizarMensajeConPlantilla(PLANTILLAS_PREDEFINIDAS.ESTANDAR.texto, grupo)
   }
 
-  const urlPortal = `${window.location.origin}/consulta`
+  const urlPortal = `${obtenerUrlPublica()}/consulta`
   const esMultiple = (grupo.cantidadFacturas || 1) > 1
   const detalleFacturas = esMultiple
     ? `*${grupo.cantidadFacturas} facturas pendientes* (periodos *${grupo.periodoDesde}* a *${grupo.periodoHasta}*)`
@@ -639,7 +639,7 @@ export function exportarCarteraParaEnvioMasivoCsv(grupos = [], plantilla = null)
         escaparCsv(g.predios.join(', ')),
         escaparCsv(mensaje),
         escaparCsv(enlaceWa),
-        escaparCsv(`${window.location.origin}/consulta`),
+        escaparCsv(`${obtenerUrlPublica()}/consulta`),
         escaparCsv(contactado ? 'CONTACTADO' : 'PENDIENTE'),
         escaparCsv(fechaContacto),
       ].join(';'),
@@ -659,67 +659,4 @@ export function exportarCarteraParaEnvioMasivoCsv(grupos = [], plantilla = null)
   URL.revokeObjectURL(url)
 
   return grupos.length
-}
-
-export function obtenerConfiguracionApiWhatsApp() {
-  try {
-    const raw = localStorage.getItem(CONFIG_API_STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch {
-    // Estado por defecto
-  }
-  return {
-    apiUrl: '',
-    apiToken: '',
-    delaySegundos: 2.5,
-    activo: false,
-  }
-}
-
-export function guardarConfiguracionApiWhatsApp(config) {
-  try {
-    localStorage.setItem(CONFIG_API_STORAGE_KEY, JSON.stringify(config))
-  } catch (e) {
-    console.error('Error guardando configuración de WhatsApp API:', e)
-  }
-}
-
-export async function enviarMensajeWhatsAppApi({ apiUrl, apiToken, waNumber, mensaje, titular, cedula }) {
-  if (!apiUrl) {
-    throw new Error('La URL del Webhook o API de WhatsApp no está configurada.')
-  }
-
-  const payload = {
-    number: waNumber,
-    phone: waNumber,
-    to: waNumber,
-    message: mensaje,
-    text: mensaje,
-    recipientName: titular,
-    cedula: cedula,
-    sender: 'Acueducto Vereda El Tablazo',
-  }
-
-  const headers = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  }
-
-  if (apiToken && apiToken.trim()) {
-    headers['Authorization'] = `Bearer ${apiToken.trim()}`
-    headers['apikey'] = apiToken.trim()
-  }
-
-  const response = await fetch(apiUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  })
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '')
-    throw new Error(`Error en API WhatsApp (${response.status}): ${errText || response.statusText}`)
-  }
-
-  return await response.json().catch(() => ({ status: 'ok' }))
 }

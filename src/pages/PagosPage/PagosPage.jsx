@@ -19,6 +19,7 @@ import {
   moneyFormat,
 } from '../../utils/whatsappCobroUtils.js'
 import '../../components/EntityManager/EntityManager.css'
+import { obtenerUrlPublica } from '../../utils/portalUrl.js'
 
 const methods = [
   'EFECTIVO',
@@ -259,7 +260,7 @@ function PagosPage() {
   function handleEnviarResumenConsolidadoWhatsApp() {
     if (!ultimoConsolidado) return
     const { grupo, resultado } = ultimoConsolidado
-    const urlPortal = `${window.location.origin}/consulta`
+    const urlPortal = `${obtenerUrlPublica()}/consulta`
 
     const msg =
       `Hola *${resultado.nombrePropietario}*, cordial saludo del *Acueducto Vereda El Tablazo*.\n\n` +
